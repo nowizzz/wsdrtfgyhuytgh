@@ -15,6 +15,9 @@
     --muted:#8a8a8a;
     --border:rgba(255,255,255,0.1);
     --border-soft:rgba(255,255,255,0.08);
+    --sub-size: 28px;
+    --sub-color: #ffffff;
+    --sub-bg: rgba(0,0,0,0.68);
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;height:100%;overflow:hidden;}
@@ -236,13 +239,138 @@
 
   .modal-footer{padding:14px 26px;border-top:1px solid var(--border);background:#090909;display:flex;flex-direction:column;gap:10px;}
   .action-buttons{display:flex;flex-wrap:wrap;gap:10px;}
-  .btn-vlc{background:#f97316;color:#fff;border:none;padding:11px 20px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .btn-play-now{background:#e50914;color:#fff;border:none;padding:11px 22px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;box-shadow:0 4px 16px rgba(229,9,20,0.4);}
+  .btn-play-now:hover{background:#f6121d;transform:translateY(-1px);}
+  .btn-vlc{background:#f97316;color:#fff;border:none;padding:11px 18px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
   .btn-vlc:hover{opacity:0.9;}
-  .btn-season{background:#2563eb;color:#fff;border:none;padding:11px 20px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;}
+  .btn-season{background:#2563eb;color:#fff;border:none;padding:11px 18px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;}
   .btn-green{background:#10b981;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
   .btn-amber{background:#f59e0b;color:#000;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
   .status-box{font-size:13px;color:#e5e5e5;background:#141414;padding:12px 14px;border-radius:10px;border:1px solid var(--border);display:none;max-height:210px;overflow-y:auto;}
   .status-box.show{display:block;}
+
+  /* ==========================================
+     FULLSCREEN CINEMA PLAYER OVERLAY
+     ========================================== */
+  .player-overlay{
+    position:fixed;inset:0;z-index:500;background:#000;
+    display:none;flex-direction:column;user-select:none;
+  }
+  .player-overlay.open{display:flex;}
+  .player-video-wrap{position:relative;flex:1;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden;}
+  #veloVideo{width:100%;height:100%;object-fit:contain;background:#000;}
+
+  /* Custom Styled WebVTT Subtitles */
+  #veloVideo::cue{
+    font-family:'Outfit', 'Segoe UI', Tahoma, sans-serif;
+    font-size:var(--sub-size);
+    color:var(--sub-color);
+    background-color:var(--sub-bg);
+    line-height:1.45;
+    padding:4px 10px;
+    border-radius:6px;
+    text-shadow:0 2px 6px rgba(0,0,0,0.95);
+  }
+
+  .player-top-bar{
+    position:absolute;top:0;left:0;right:0;z-index:20;
+    padding:20px 28px;
+    background:linear-gradient(180deg, rgba(0,0,0,0.9) 0%, transparent 100%);
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    transition:opacity .25s ease;
+  }
+  .player-title-wrap{display:flex;align-items:center;gap:14px;min-width:0;}
+  .player-back-btn{
+    width:40px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);
+    background:rgba(255,255,255,0.1);color:#fff;font-size:18px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .player-back-btn:hover{background:#fff;color:#000;}
+  .player-now-title{font-size:18px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .player-now-sub{font-size:12px;color:#a3a3a3;}
+
+  .player-center-spinner{
+    position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    flex-direction:column;gap:12px;pointer-events:none;z-index:15;
+  }
+  .player-center-spinner.show{display:flex;}
+  .spinner-ring{
+    width:46px;height:46px;border:4px solid rgba(255,255,255,0.15);
+    border-top-color:#ffffff;border-radius:50%;animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  .player-bottom-bar{
+    position:absolute;bottom:0;left:0;right:0;z-index:20;
+    padding:18px 28px 24px;
+    background:linear-gradient(0deg, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.6) 65%, transparent 100%);
+    display:flex;flex-direction:column;gap:12px;
+    transition:opacity .25s ease;
+  }
+  .player-hidden-ui .player-top-bar,
+  .player-hidden-ui .player-bottom-bar{opacity:0;pointer-events:none;}
+
+  .seek-row{display:flex;align-items:center;gap:14px;}
+  .time-lbl{font-size:12px;font-weight:600;color:#d4d4d4;font-variant-numeric:tabular-nums;min-width:52px;}
+  .seek-slider{
+    flex:1;-webkit-appearance:none;appearance:none;height:5px;border-radius:999px;
+    background:rgba(255,255,255,0.25);outline:none;cursor:pointer;
+  }
+  .seek-slider::-webkit-slider-thumb{
+    -webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#e50914;cursor:pointer;
+  }
+
+  .ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+  .ctrl-left, .ctrl-right{display:flex;align-items:center;gap:10px;}
+  .p-btn{
+    background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.16);
+    color:#fff;padding:8px 13px;border-radius:9px;font-size:13px;font-weight:700;
+    cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all .15s ease;
+  }
+  .p-btn:hover{background:rgba(255,255,255,0.22);}
+  .p-btn.active{background:#ffffff;color:#000000;border-color:#fff;}
+
+  /* Subtitles & Settings Drawer inside Player */
+  .sub-drawer{
+    position:absolute;right:28px;bottom:88px;z-index:30;
+    width:420px;max-width:calc(100vw - 40px);max-height:68vh;
+    background:rgba(14,14,14,0.96);backdrop-filter:blur(16px);
+    border:1px solid rgba(255,255,255,0.18);border-radius:16px;
+    display:none;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,0.95);
+  }
+  .sub-drawer.open{display:flex;}
+  .sub-drawer-head{
+    padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.1);
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .sub-drawer-head h4{margin:0;font-size:15px;font-weight:800;color:#fff;}
+  .sub-drawer-body{padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;}
+
+  .sub-style-box{
+    background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);
+    border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;
+  }
+  .sub-style-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#c4c4c4;}
+  .mini-grp{display:flex;gap:4px;}
+  .mini-btn{
+    background:#181818;border:1px solid rgba(255,255,255,0.16);color:#fff;
+    padding:4px 9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;
+  }
+  .mini-btn:hover, .mini-btn.active{background:#fff;color:#000;}
+
+  .sub-track-list{display:flex;flex-direction:column;gap:6px;}
+  .sub-track-item{
+    padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);
+    background:rgba(255,255,255,0.03);cursor:pointer;font-size:12px;font-weight:600;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  .sub-track-item:hover{background:rgba(255,255,255,0.1);}
+  .sub-track-item.active{background:#ffffff;color:#000000;border-color:#ffffff;}
+  .sub-group-badge{
+    font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;
+    background:rgba(59,130,246,0.25);color:#93c5fd;flex:0 0 auto;
+  }
+  .sub-track-item.active .sub-group-badge{background:#000;color:#fff;}
 </style>
 </head>
 <body>
@@ -250,12 +378,12 @@
 
   <div class="titlebar">
     <div class="titlebar-left">
-      <span class="titlebar-brand">Velo</span>
+      <span class="titlebar-brand">Velo Cinema</span>
     </div>
     <div class="titlebar-right">
       <div class="status-dot-wrap">
         <span class="status-dot"></span>
-        <span class="status-text">Online · TorBox Cloud API</span>
+        <span class="status-text">Online · TorBox + Built-in Player</span>
       </div>
     </div>
   </div>
@@ -272,7 +400,7 @@
         <button class="navbtn" data-view="search" title="Search">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
         </button>
-        <button class="navbtn" data-view="downloads" title="Generated Links">
+        <button class="navbtn" data-view="downloads" title="Watch History & Links">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
         </button>
       </div>
@@ -325,7 +453,7 @@
             <div class="hero-actions">
               <button class="btn-primary" id="heroPlayBtn">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="#000000"><path d="M8 5v14l11-7-11-7z"/></svg>
-                Watch on VLC / Download
+                Watch Now
               </button>
             </div>
           </div>
@@ -370,13 +498,13 @@
         <div style="height:48px;"></div>
       </section>
 
-      <!-- GENERATED LINKS & VLC HISTORY VIEW -->
+      <!-- GENERATED LINKS & HISTORY VIEW -->
       <section class="view" id="view-downloads">
         <div class="dl-header">
-          <h1 class="dl-title">Generated Links & VLC Streams</h1>
+          <h1 class="dl-title">Watch History & Direct Links</h1>
         </div>
         <div class="item-list" id="activeTasksList">
-          <div style="color:#8a8a8a;font-size:14px;">Select any movie or episode to open in VLC or download directly.</div>
+          <div style="color:#8a8a8a;font-size:14px;">Select any movie or episode to watch in the built-in player or download directly.</div>
         </div>
         <div style="height:48px;"></div>
       </section>
@@ -406,7 +534,7 @@
 
           <div class="settings-card">
             <h3>Metadata & Subtitles API Keys</h3>
-            <p>Customize TMDB, Subdl, and Subsource API credentials.</p>
+            <p>Customize TMDB, Subdl, and Subsource API credentials for embedded & external subtitles.</p>
 
             <div class="s-field">
               <label>TMDB API Key</label>
@@ -436,7 +564,7 @@
 </div>
 
 <!-- ==========================================
-     INTERACTIVE STREAM & VLC MODAL
+     STREAM SELECTION MODAL
      ========================================== -->
 <div class="modal-backdrop" id="mediaModal">
   <div class="modal">
@@ -477,12 +605,110 @@
 
     <div class="modal-footer">
       <div class="action-buttons">
-        <button class="btn-vlc" onclick="triggerAction('vlc')">▶ Open in VLC (Auto Arabic Sub)</button>
-        <button class="btn-primary" onclick="triggerAction('download')">⬇ Direct Download + Arabic Sub</button>
+        <button class="btn-play-now" onclick="triggerAction('play')">▶ Play in Velo Player</button>
+        <button class="btn-vlc" onclick="triggerAction('vlc')">🎬 Open in VLC</button>
+        <button class="btn-primary" onclick="triggerAction('download')">⬇ Direct Download</button>
         <button class="btn-season" id="btnFullSeason" style="display:none;" onclick="triggerAction('full_season')">📦 Full Season Links</button>
-        <button class="btn-ghost" onclick="triggerAction('link')">🔗 Copy Direct URL</button>
       </div>
       <div class="status-box" id="statusBox"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================
+     BUILT-IN PRO CINEMA PLAYER OVERLAY
+     ========================================== -->
+<div class="player-overlay" id="playerOverlay">
+  <div class="player-video-wrap" id="playerWrap">
+    <video id="veloVideo" crossorigin="anonymous" playsinline></video>
+
+    <div class="player-center-spinner" id="playerSpinner">
+      <div class="spinner-ring"></div>
+      <div style="font-size:13px;font-weight:700;color:#fff;" id="spinnerText">Buffering stream...</div>
+    </div>
+
+    <!-- Top Overlay -->
+    <div class="player-top-bar">
+      <div class="player-title-wrap">
+        <button class="player-back-btn" onclick="closeCinemaPlayer()" title="Back">←</button>
+        <div style="min-width:0;">
+          <div class="player-now-title" id="playerTitle">Movie Title</div>
+          <div class="player-now-sub" id="playerSubtitleInfo">Loading subtitles...</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <a class="p-btn" id="playerExternalVlcBtn" href="#" title="Open in External VLC">🎬 Open in VLC</a>
+      </div>
+    </div>
+
+    <!-- Subtitles & Appearance Drawer -->
+    <div class="sub-drawer" id="subDrawer">
+      <div class="sub-drawer-head">
+        <h4>💬 Subtitles (Embedded & API)</h4>
+        <button class="mini-btn" onclick="toggleSubDrawer(false)">✕</button>
+      </div>
+      <div class="sub-drawer-body">
+        <div class="sub-style-box">
+          <div class="sub-style-row">
+            <span>Timing Sync Offset:</span>
+            <div class="mini-grp">
+              <button class="mini-btn" onclick="shiftSubtitleOffset(-0.5)">-0.5s</button>
+              <span id="subOffsetVal" style="padding:4px 8px;font-weight:800;color:#fff;">0.0s</span>
+              <button class="mini-btn" onclick="shiftSubtitleOffset(0.5)">+0.5s</button>
+              <button class="mini-btn" onclick="resetSubtitleOffset()">Reset</button>
+            </div>
+          </div>
+          <div class="sub-style-row">
+            <span>Font Size:</span>
+            <div class="mini-grp">
+              <button class="mini-btn" onclick="setSubFontSize('22px')">Small</button>
+              <button class="mini-btn active" onclick="setSubFontSize('28px')">Medium</button>
+              <button class="mini-btn" onclick="setSubFontSize('36px')">Large</button>
+            </div>
+          </div>
+          <div class="sub-style-row">
+            <span>Text Color:</span>
+            <div class="mini-grp">
+              <button class="mini-btn active" onclick="setSubColor('#ffffff')">White</button>
+              <button class="mini-btn" onclick="setSubColor('#facc15')" style="color:#facc15;">Yellow</button>
+              <button class="mini-btn" onclick="setSubColor('#38bdf8')" style="color:#38bdf8;">Cyan</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-track-list" id="subTrackList"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div class="player-bottom-bar">
+      <div class="seek-row">
+        <span class="time-lbl" id="curTimeLbl">00:00</span>
+        <input type="range" class="seek-slider" id="seekSlider" min="0" max="100" step="0.1" value="0">
+        <span class="time-lbl" id="durTimeLbl">00:00</span>
+      </div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-left">
+          <button class="p-btn" id="btnPlayPause" onclick="togglePlayPause()">⏸ Pause</button>
+          <button class="p-btn" onclick="skipSeconds(-10)">↺ 10s</button>
+          <button class="p-btn" onclick="skipSeconds(10)">↻ 10s</button>
+          <button class="p-btn" id="btnMute" onclick="toggleMute()">🔊</button>
+          <input type="range" id="volSlider" min="0" max="1" step="0.05" value="1" style="width:75px;cursor:pointer;">
+        </div>
+
+        <div class="ctrl-right">
+          <select id="speedSelect" class="p-btn" onchange="changePlaybackSpeed(this.value)" style="background:#141414;">
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+          </select>
+          <button class="p-btn" id="btnSubMenu" onclick="toggleSubDrawer()">💬 Subtitles</button>
+          <button class="p-btn" onclick="togglePiP()">⧉ PiP</button>
+          <button class="p-btn" onclick="toggleFullscreen()">⛶ Fullscreen</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -496,6 +722,12 @@ let SELECTED_STREAM_IDX = 0;
 let ACTIVE_ADDON = 'ALL';
 let ACTIVE_QUALITY = 'ALL';
 let ACTIVE_TASKS = {};
+
+// Player State
+let PLAYER_SUBTITLES = [];
+let ACTIVE_SUB_ID = 'OFF';
+let SUB_OFFSET_SEC = 0;
+let UI_HIDE_TIMER = null;
 
 function switchView(viewName) {
   document.querySelectorAll('.navbtn').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
@@ -821,7 +1053,7 @@ async function triggerAction(actionType) {
 
   const statusBox = document.getElementById('statusBox');
   statusBox.classList.add('show');
-  statusBox.textContent = 'Resolving stream via TorBox...';
+  statusBox.textContent = 'Resolving stream & fetching embedded/external subtitles...';
 
   const res = await fetch('/api/action', {
     method: 'POST',
@@ -859,14 +1091,12 @@ function pollTask(taskId, actionType) {
     if (st.done && st.items && st.items.length > 0) {
       let html = `<div style="font-weight:700;margin-bottom:8px;color:#4ade80;">${st.status}</div>`;
       st.items.forEach(it => {
-        const m3uLink = `/api/vlc_playlist?url=${encodeURIComponent(it.direct_url)}&title=${encodeURIComponent(it.label)}`;
         html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08);">
           <span style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.label}</span>
           <div style="display:flex;gap:6px;flex:0 0 auto;">
-            <a class="btn-vlc" href="${getVlcUrl(it.direct_url)}" style="padding:5px 10px;font-size:11px;">▶ Open in VLC</a>
-            <a class="btn-sm" href="${m3uLink}" style="padding:5px 8px;font-size:11px;" title="Download .m3u for VLC">.m3u</a>
+            <button class="btn-play-now" style="padding:5px 10px;font-size:11px;" onclick='openCinemaPlayer(${JSON.stringify(it.label)}, ${JSON.stringify(it.direct_url)}, [])'>▶ Play</button>
+            <a class="btn-vlc" href="${getVlcUrl(it.direct_url)}" style="padding:5px 10px;font-size:11px;">VLC</a>
             <a class="btn-green" href="${it.direct_url}" target="_blank" style="padding:5px 10px;font-size:11px;">⬇ Video</a>
-            ${it.sub_url ? `<a class="btn-amber" href="${it.sub_url}" download style="padding:5px 10px;font-size:11px;">🇸🇦 SRT</a>` : ''}
           </div>
         </div>`;
       });
@@ -879,27 +1109,26 @@ function pollTask(taskId, actionType) {
       const vlcProtoUrl = getVlcUrl(st.direct_url);
       const m3uLink = `/api/vlc_playlist?url=${encodeURIComponent(st.direct_url)}&title=${encodeURIComponent(st.filename || 'Velo Stream')}`;
 
-      if (actionType === 'vlc') {
+      if (actionType === 'play') {
+        openCinemaPlayer(st.filename || CURRENT_MEDIA.title, st.direct_url, st.subtitles || []);
+      } else if (actionType === 'vlc') {
         window.location.href = vlcProtoUrl;
-      } else if (actionType === 'link') {
-        navigator.clipboard.writeText(st.direct_url);
       }
 
       statusBox.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
           <div>
             <div style="font-weight:700;color:#fff;">${st.filename || 'Video Ready'}</div>
-            <div style="font-size:12px;color:#a3a3a3;">${st.sub_status || ''}</div>
+            <div style="font-size:12px;color:#a3a3a3;">${st.status || ''}</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <a class="btn-vlc" href="${vlcProtoUrl}" style="padding:9px 16px;">▶ Open in VLC</a>
-            <a class="btn-sm" href="${m3uLink}" style="display:inline-flex;align-items:center;">📺 VLC (.m3u)</a>
-            <a class="btn-green" href="${st.direct_url}" target="_blank">⬇ Direct Download</a>
-            ${st.sub_url ? `<a class="btn-amber" href="${st.sub_url}" download>🇸🇦 Arabic SRT</a>` : ''}
-            <button class="btn-sm" onclick="copyText('${st.direct_url}', this)">📋 Copy Link</button>
+            <button class="btn-play-now" style="padding:9px 16px;" onclick='openCinemaPlayer(${JSON.stringify(st.filename || CURRENT_MEDIA.title)}, ${JSON.stringify(st.direct_url)}, ${JSON.stringify(st.subtitles || [])})'>▶ Watch Here</button>
+            <a class="btn-vlc" href="${vlcProtoUrl}" style="padding:9px 14px;">🎬 Open in VLC</a>
+            <a class="btn-sm" href="${m3uLink}" style="display:inline-flex;align-items:center;">📺 .m3u</a>
+            <a class="btn-green" href="${st.direct_url}" target="_blank">⬇ Download</a>
+            <button class="btn-sm" onclick="copyText('${st.direct_url}', this)">📋 Copy</button>
           </div>
         </div>
-        <input type="text" value="${st.direct_url}" readonly onclick="this.select()" style="width:100%;background:#000;color:#4ade80;border:1px solid #333;padding:7px;border-radius:6px;font-size:12px;">
       `;
       clearInterval(timer);
       return;
@@ -924,9 +1153,9 @@ function renderActiveTasks() {
         <div class="item-sub">${t.status}</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        ${t.direct_url ? `<a class="btn-vlc" href="${getVlcUrl(t.direct_url)}" style="padding:8px 14px;">▶ Open in VLC</a>` : ''}
+        ${t.direct_url ? `<button class="btn-play-now" style="padding:8px 14px;" onclick='openCinemaPlayer(${JSON.stringify(t.filename || t.title)}, ${JSON.stringify(t.direct_url)}, ${JSON.stringify(t.subtitles || [])})'>▶ Play in Velo</button>` : ''}
+        ${t.direct_url ? `<a class="btn-vlc" href="${getVlcUrl(t.direct_url)}" style="padding:8px 14px;">🎬 VLC</a>` : ''}
         ${t.direct_url ? `<a class="btn-green" href="${t.direct_url}" target="_blank">⬇ Video</a>` : ''}
-        ${t.sub_url ? `<a class="btn-amber" href="${t.sub_url}" download>🇸🇦 SRT</a>` : ''}
         <span class="item-quality">${t.done ? 'READY' : (t.progress || 0) + '%'}</span>
       </div>`;
     box.appendChild(row);
@@ -936,6 +1165,247 @@ function renderActiveTasks() {
 function closeModal() {
   document.getElementById('mediaModal').classList.remove('open');
 }
+
+/* ==========================================
+   BUILT-IN PRO CINEMA PLAYER LOGIC
+   ========================================== */
+const video = document.getElementById('veloVideo');
+const overlay = document.getElementById('playerOverlay');
+const seekSlider = document.getElementById('seekSlider');
+
+function formatTime(sec) {
+  if (!isFinite(sec) || sec < 0) return '00:00';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function openCinemaPlayer(title, directUrl, subtitlesList) {
+  PLAYER_SUBTITLES = subtitlesList || [];
+  SUB_OFFSET_SEC = 0;
+  document.getElementById('subOffsetVal').textContent = '0.0s';
+  document.getElementById('playerTitle').textContent = title;
+  document.getElementById('playerExternalVlcBtn').href = getVlcUrl(directUrl);
+  document.getElementById('playerSpinner').classList.add('show');
+  document.getElementById('spinnerText').textContent = 'Loading stream...';
+
+  // Remove old tracks
+  video.querySelectorAll('track').forEach(t => t.remove());
+
+  video.src = directUrl;
+  overlay.classList.add('open');
+  buildPlayerSubtitleMenu();
+
+  // Auto-select default Arabic subtitle if available
+  const defSub = PLAYER_SUBTITLES.find(s => s.default) || PLAYER_SUBTITLES[0];
+  if (defSub) {
+    selectPlayerSubtitle(defSub.id);
+  } else {
+    selectPlayerSubtitle('OFF');
+  }
+
+  video.play().catch(() => {});
+  resetUiTimer();
+}
+
+function closeCinemaPlayer() {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  overlay.classList.remove('open');
+  toggleSubDrawer(false);
+}
+
+function buildPlayerSubtitleMenu() {
+  const list = document.getElementById('subTrackList');
+  list.innerHTML = '';
+
+  const offBtn = document.createElement('div');
+  offBtn.className = 'sub-track-item' + (ACTIVE_SUB_ID === 'OFF' ? ' active' : '');
+  offBtn.innerHTML = `<span>🚫 Subtitles Off</span>`;
+  offBtn.onclick = () => selectPlayerSubtitle('OFF');
+  list.appendChild(offBtn);
+
+  PLAYER_SUBTITLES.forEach(sub => {
+    const item = document.createElement('div');
+    item.className = 'sub-track-item' + (ACTIVE_SUB_ID === sub.id ? ' active' : '');
+    item.innerHTML = `
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sub.label}</span>
+      <div style="display:flex;align-items:center;gap:6px;flex:0 0 auto;">
+        <a href="/api/sub_vtt/${sub.id}?fmt=srt" download onclick="event.stopPropagation()" class="sub-group-badge" title="Download SRT">⬇ SRT</a>
+        <span class="sub-group-badge">${sub.group}</span>
+      </div>`;
+    item.onclick = () => selectPlayerSubtitle(sub.id);
+    list.appendChild(item);
+  });
+}
+
+async function selectPlayerSubtitle(subId) {
+  ACTIVE_SUB_ID = subId;
+  buildPlayerSubtitleMenu();
+
+  // Disable all existing textTracks
+  for (let i = 0; i < video.textTracks.length; i++) {
+    video.textTracks[i].mode = 'disabled';
+  }
+  video.querySelectorAll('track').forEach(t => t.remove());
+
+  if (subId === 'OFF') {
+    document.getElementById('playerSubtitleInfo').textContent = 'Subtitles: Off';
+    return;
+  }
+
+  const chosen = PLAYER_SUBTITLES.find(s => s.id === subId);
+  document.getElementById('playerSubtitleInfo').textContent = `Loading subtitle: ${chosen ? chosen.label : subId}...`;
+
+  const track = document.createElement('track');
+  track.kind = 'subtitles';
+  track.label = chosen ? chosen.label : 'Subtitle';
+  track.srclang = chosen ? chosen.lang : 'ar';
+  track.src = `/api/sub_vtt/${subId}`;
+  track.default = true;
+
+  track.addEventListener('load', () => {
+    if (video.textTracks[0]) {
+      video.textTracks[0].mode = 'showing';
+      if (SUB_OFFSET_SEC !== 0) applyCueOffset(SUB_OFFSET_SEC);
+    }
+    document.getElementById('playerSubtitleInfo').textContent = `Subtitle Active: ${chosen ? chosen.label : subId}`;
+  });
+
+  video.appendChild(track);
+}
+
+function applyCueOffset(deltaSec) {
+  const tt = video.textTracks[0];
+  if (!tt || !tt.cues) return;
+  for (let i = 0; i < tt.cues.length; i++) {
+    tt.cues[i].startTime = Math.max(0, tt.cues[i].startTime + deltaSec);
+    tt.cues[i].endTime = Math.max(0.1, tt.cues[i].endTime + deltaSec);
+  }
+}
+
+function shiftSubtitleOffset(delta) {
+  SUB_OFFSET_SEC = Math.round((SUB_OFFSET_SEC + delta) * 10) / 10;
+  document.getElementById('subOffsetVal').textContent = (SUB_OFFSET_SEC > 0 ? '+' : '') + SUB_OFFSET_SEC.toFixed(1) + 's';
+  applyCueOffset(delta);
+}
+
+function resetSubtitleOffset() {
+  if (SUB_OFFSET_SEC !== 0) {
+    applyCueOffset(-SUB_OFFSET_SEC);
+    SUB_OFFSET_SEC = 0;
+    document.getElementById('subOffsetVal').textContent = '0.0s';
+  }
+}
+
+function setSubFontSize(sz) {
+  document.documentElement.style.setProperty('--sub-size', sz);
+}
+
+function setSubColor(col) {
+  document.documentElement.style.setProperty('--sub-color', col);
+}
+
+function toggleSubDrawer(force) {
+  const d = document.getElementById('subDrawer');
+  const next = typeof force === 'boolean' ? force : !d.classList.contains('open');
+  d.classList.toggle('open', next);
+  document.getElementById('btnSubMenu').classList.toggle('active', next);
+}
+
+function togglePlayPause() {
+  if (video.paused) video.play();
+  else video.pause();
+}
+
+function skipSeconds(sec) {
+  video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + sec));
+}
+
+function toggleMute() {
+  video.muted = !video.muted;
+  document.getElementById('btnMute').textContent = video.muted ? '🔇' : '🔊';
+}
+
+function changePlaybackSpeed(val) {
+  video.playbackRate = parseFloat(val);
+}
+
+function toggleFullscreen() {
+  const wrap = document.getElementById('playerWrap');
+  if (!document.fullscreenElement) wrap.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
+}
+
+function togglePiP() {
+  if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+  else if (video.requestPictureInPicture) video.requestPictureInPicture().catch(() => {});
+}
+
+// Video Events
+video.addEventListener('play', () => {
+  document.getElementById('btnPlayPause').textContent = '⏸ Pause';
+  document.getElementById('playerSpinner').classList.remove('show');
+});
+video.addEventListener('pause', () => {
+  document.getElementById('btnPlayPause').textContent = '▶ Play';
+});
+video.addEventListener('waiting', () => {
+  document.getElementById('playerSpinner').classList.add('show');
+});
+video.addEventListener('playing', () => {
+  document.getElementById('playerSpinner').classList.remove('show');
+});
+video.addEventListener('timeupdate', () => {
+  if (!isNaN(video.duration)) {
+    seekSlider.max = video.duration;
+    seekSlider.value = video.currentTime;
+    document.getElementById('curTimeLbl').textContent = formatTime(video.currentTime);
+    document.getElementById('durTimeLbl').textContent = formatTime(video.duration);
+  }
+});
+seekSlider.addEventListener('input', () => {
+  video.currentTime = parseFloat(seekSlider.value);
+});
+document.getElementById('volSlider').addEventListener('input', (e) => {
+  video.volume = parseFloat(e.target.value);
+  video.muted = (video.volume === 0);
+  document.getElementById('btnMute').textContent = video.muted ? '🔇' : '🔊';
+});
+video.addEventListener('click', () => {
+  togglePlayPause();
+  toggleSubDrawer(false);
+});
+
+// Auto-hide UI on inactivity
+function resetUiTimer() {
+  const wrap = document.getElementById('playerWrap');
+  wrap.classList.remove('player-hidden-ui');
+  clearTimeout(UI_HIDE_TIMER);
+  UI_HIDE_TIMER = setTimeout(() => {
+    if (!video.paused && !document.getElementById('subDrawer').classList.contains('open')) {
+      wrap.classList.add('player-hidden-ui');
+    }
+  }, 3200);
+}
+document.getElementById('playerWrap').addEventListener('mousemove', resetUiTimer);
+
+// Keyboard shortcuts when player is open
+document.addEventListener('keydown', (e) => {
+  if (!overlay.classList.contains('open')) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
+  else if (e.code === 'ArrowRight') skipSeconds(10);
+  else if (e.code === 'ArrowLeft') skipSeconds(-10);
+  else if (e.key.toLowerCase() === 'f') toggleFullscreen();
+  else if (e.key.toLowerCase() === 's') toggleSubDrawer();
+  else if (e.code === 'Escape') {
+    if (document.getElementById('subDrawer').classList.contains('open')) toggleSubDrawer(false);
+    else closeCinemaPlayer();
+  }
+});
 
 init();
 </script>
