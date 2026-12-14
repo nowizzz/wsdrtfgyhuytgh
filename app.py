@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Velo Web App — Built-in Cinema Player + Embedded & External Subtitles (Render Ready)
+Velo Web App — Built-in Cinema Player + AAC Audio Proxy + Embedded & External Subtitles
 """
 
 import asyncio
@@ -14,7 +14,6 @@ import zipfile
 import subprocess
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
-from urllib.parse import quote
 
 import aiohttp
 from aiohttp import web
@@ -412,7 +411,7 @@ class StremioPrismEngine:
 
 
 # ==========================================
-# 5. TorBox Resolver & FFprobe Track Extractor
+# 5. TorBox Resolver & FFprobe Stream Inspector
 # ==========================================
 class TorBoxVerifier:
     def __init__(self, session: aiohttp.ClientSession):
@@ -444,36 +443,58 @@ class TorBoxVerifier:
         return cached_all
 
     @staticmethod
-    def _probe_mkv_subtitles(stream_url: str) -> List[Dict]:
+    def _probe_media_streams(stream_url: str) -> Dict:
+        """Inspects embedded subtitles, audio tracks, and total duration."""
+        result = {"subtitles": [], "audio_tracks": [], "duration": 0}
         if not shutil.which("ffprobe"):
-            return []
+            return result
         cmd = [
             "ffprobe", "-v", "quiet",
             "-print_format", "json",
-            "-show_streams", "-select_streams", "s",
+            "-show_format", "-show_streams",
             stream_url
         ]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=18)
             if p.returncode != 0 or not p.stdout:
-                return []
+                return result
             info = json.loads(p.stdout)
-            tracks = []
-            for idx, s in enumerate(info.get("streams", [])):
+            dur = float(info.get("format", {}).get("duration", 0) or 0)
+            result["duration"] = dur
+
+            sub_idx = 0
+            aud_idx = 0
+            for s in info.get("streams", []):
+                ctype = s.get("codec_type", "")
                 tags = s.get("tags", {})
                 lang = tags.get("language", "und")
                 title = tags.get("title", "")
                 codec = s.get("codec_name", "")
-                tracks.append({
-                    "sub_index": idx,
-                    "lang": lang,
-                    "title": title,
-                    "codec": codec,
-                    "label": f"{lang.upper()} — {title}" if title else lang.upper()
-                })
-            return tracks
+
+                if ctype == "subtitle":
+                    result["subtitles"].append({
+                        "sub_index": sub_idx,
+                        "lang": lang,
+                        "title": title,
+                        "codec": codec,
+                        "label": f"{lang.upper()} — {title}" if title else lang.upper()
+                    })
+                    sub_idx += 1
+                elif ctype == "audio":
+                    ch = s.get("channels", 2)
+                    lbl = f"{lang.upper()} ({codec.upper()} {ch}ch)"
+                    if title:
+                        lbl += f" — {title}"
+                    result["audio_tracks"].append({
+                        "audio_index": aud_idx,
+                        "lang": lang,
+                        "codec": codec,
+                        "label": lbl
+                    })
+                    aud_idx += 1
+            return result
         except Exception:
-            return []
+            return result
 
     @staticmethod
     def extract_embedded_srt(stream_url: str, sub_index: int) -> Optional[str]:
@@ -535,6 +556,8 @@ class TorBoxVerifier:
             "direct_url": item.get("direct_url", ""),
             "filename": item.get("bh_filename", ""),
             "tracks_info": [],
+            "audio_tracks": [],
+            "duration": 0,
             "bundled_subs": [],
             "resolved_files": []
         }
@@ -548,9 +571,11 @@ class TorBoxVerifier:
                 "episode_num": episode,
                 "size_gb": 0
             }]
-            tracks = await asyncio.to_thread(self._probe_mkv_subtitles, out["direct_url"])
-            out["tracks_info"] = tracks
-            ar_tracks = [tr["label"] for tr in tracks if any(k in tr["label"].lower() for k in ["ara", "arabic"])]
+            probe = await asyncio.to_thread(self._probe_media_streams, out["direct_url"])
+            out["tracks_info"] = probe["subtitles"]
+            out["audio_tracks"] = probe["audio_tracks"]
+            out["duration"] = probe["duration"]
+            ar_tracks = [tr["label"] for tr in probe["subtitles"] if any(k in tr["label"].lower() for k in ["ara", "arabic"])]
             if ar_tracks:
                 out["embedded_ar"] = True
                 out["embed_reason"] = f"Embedded Track: {', '.join(ar_tracks)}"
@@ -650,9 +675,11 @@ class TorBoxVerifier:
             out["direct_url"] = first["direct_url"]
 
             if first["direct_url"]:
-                tracks = await asyncio.to_thread(self._probe_mkv_subtitles, first["direct_url"])
-                out["tracks_info"] = tracks
-                ar_tracks = [tr["label"] for tr in tracks if any(k in tr["label"].lower() for k in ["ara", "arabic"])]
+                probe = await asyncio.to_thread(self._probe_media_streams, first["direct_url"])
+                out["tracks_info"] = probe["subtitles"]
+                out["audio_tracks"] = probe["audio_tracks"]
+                out["duration"] = probe["duration"]
+                ar_tracks = [tr["label"] for tr in probe["subtitles"] if any(k in tr["label"].lower() for k in ["ara", "arabic"])]
                 if ar_tracks:
                     out["embedded_ar"] = True
                     out["embed_reason"] = f"Embedded Track: {', '.join(ar_tracks)}"
@@ -683,11 +710,9 @@ class SubdlSubsourceSyncEngine:
 
     @staticmethod
     def srt_to_vtt(srt_text: str) -> str:
-        """Converts standard SRT text into clean HTML5 WebVTT format."""
         txt = srt_text.replace("\r\n", "\n").strip()
         if txt.startswith("WEBVTT"):
             return txt
-        # Convert 00:01:23,456 --> 00:01:25,789 to 00:01:23.456 --> 00:01:25.789
         txt = re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", txt)
         return "WEBVTT\n\n" + txt + "\n"
 
@@ -871,10 +896,8 @@ class SubdlSubsourceSyncEngine:
         season: Optional[int] = None,
         episode: Optional[int] = None
     ) -> List[Dict]:
-        """Builds a unified list of Embedded + Bundled + Subdl + Subsource subtitle options."""
         options: List[Dict] = []
 
-        # 1. Embedded MKV Tracks
         for tr in tracks_info:
             if tr.get("codec") in ("subrip", "ass", "ssa", "mov_text", "webvtt", "text"):
                 cid = f"emb_{len(SUB_CATALOG_CACHE)}_{tr['sub_index']}"
@@ -893,7 +916,6 @@ class SubdlSubsourceSyncEngine:
                     "default": is_ar
                 })
 
-        # 2. Bundled Torrent Sidecars
         for b in bundled_subs:
             cid = f"bnd_{len(SUB_CATALOG_CACHE)}"
             SUB_CATALOG_CACHE[cid] = {
@@ -912,7 +934,6 @@ class SubdlSubsourceSyncEngine:
                 "default": is_ar and not any(o["default"] for o in options)
             })
 
-        # 3. External API Subtitles (Subdl + Subsource)
         if imdb_id:
             ar_subdl, ar_subsrc, en_subdl, en_subsrc = await asyncio.gather(
                 self.search_subdl(imdb_id, "ar", season, episode),
@@ -975,7 +996,7 @@ class SubdlSubsourceSyncEngine:
 
 
 # ==========================================
-# 7. Web REST API for Render
+# 7. Web REST API + Audio-Compatible Stream Proxy
 # ==========================================
 routes = web.RouteTableDef()
 
@@ -1053,9 +1074,82 @@ async def api_streams(request: web.Request):
     return web.json_response({"streams": streams})
 
 
+@routes.get("/api/stream_proxy")
+async def api_stream_proxy(request: web.Request):
+    """
+    Transmuxes MKV/AC3/EAC3/DTS into browser-compatible fragmented MP4 + AAC Stereo
+    in real-time with seeking (?start=seconds) and audio track selection (?audio=idx).
+    """
+    video_url = request.query.get("url", "").strip()
+    start_sec = float(request.query.get("start", "0") or 0)
+    audio_idx = int(request.query.get("audio", "0") or 0)
+
+    if not video_url:
+        return web.Response(text="Missing URL", status=400)
+
+    if not shutil.which("ffmpeg"):
+        raise web.HTTPFound(video_url)
+
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error"]
+    if start_sec > 0.5:
+        cmd += ["-ss", f"{start_sec:.2f}"]
+
+    cmd += [
+        "-reconnect", "1",
+        "-reconnect_streamed", "1",
+        "-reconnect_delay_max", "5",
+        "-i", video_url,
+        "-map", "0:v:0",
+        "-map", f"0:a:{audio_idx}?",
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-ac", "2",
+        "-b:a", "192k",
+        "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+        "-f", "mp4",
+        "pipe:1"
+    ]
+
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL
+    )
+
+    resp = web.StreamResponse(
+        status=200,
+        headers={
+            "Content-Type": "video/mp4",
+            "Cache-Control": "no-cache",
+            "Access-Control-Allow-Origin": "*"
+        }
+    )
+    await resp.prepare(request)
+
+    try:
+        while True:
+            chunk = await proc.stdout.read(65536)
+            if not chunk:
+                break
+            await resp.write(chunk)
+    except (asyncio.CancelledError, ConnectionResetError, BrokenPipeError):
+        pass
+    finally:
+        if proc.returncode is None:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        try:
+            await resp.write_eof()
+        except Exception:
+            pass
+
+    return resp
+
+
 @routes.get("/api/sub_vtt/{sub_id}")
 async def api_serve_sub_vtt(request: web.Request):
-    """Extracts embedded or external subtitle on-the-fly, syncs it, and returns WebVTT for HTML5 player."""
     sub_id = request.match_info["sub_id"]
     fmt = request.query.get("fmt", "vtt")
     entry = SUB_CATALOG_CACHE.get(sub_id)
@@ -1152,7 +1246,9 @@ async def api_action(request: web.Request):
         "status": "Resolving stream via TorBox...",
         "error": None,
         "items": [],
-        "subtitles": []
+        "subtitles": [],
+        "audio_tracks": [],
+        "duration": 0
     }
 
     async def _run_job():
@@ -1249,6 +1345,8 @@ async def api_action(request: web.Request):
             TASK_STATE[task_id]["direct_url"] = direct_url
             TASK_STATE[task_id]["filename"] = fname
             TASK_STATE[task_id]["subtitles"] = sub_options
+            TASK_STATE[task_id]["audio_tracks"] = res.get("audio_tracks", [])
+            TASK_STATE[task_id]["duration"] = res.get("duration", 0)
             TASK_STATE[task_id]["progress"] = 100
             TASK_STATE[task_id]["status"] = f"Ready! ({len(sub_options)} subtitles available)"
             TASK_STATE[task_id]["done"] = True
@@ -1271,7 +1369,7 @@ async def api_task_status(request: web.Request):
 # 8. Server Startup
 # ==========================================
 async def on_startup(app: web.Application):
-    app["session"] = aiohttp.ClientSession(headers={"User-Agent": "Stremio/4.4.168 (VeloWeb/2.0)"})
+    app["session"] = aiohttp.ClientSession(headers={"User-Agent": "Stremio/4.4.168 (VeloWeb/2.1)"})
     app["catalog"] = CatalogEngine(app["session"])
     app["stremio"] = StremioPrismEngine()
     app["verifier"] = TorBoxVerifier(app["session"])
