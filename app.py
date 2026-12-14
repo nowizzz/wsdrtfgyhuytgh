@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """
-Velo Web App — Ready for Render Deployment
+Velo Web App — Ready for Render Deployment with VLC Support
 """
 
 import asyncio
 import os
 import re
-import sys
 import io
 import json
 import base64
@@ -15,6 +14,7 @@ import zipfile
 import subprocess
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
+from urllib.parse import quote
 
 import aiohttp
 from aiohttp import web
@@ -1003,6 +1003,21 @@ async def api_download_sub(request: web.Request):
     )
 
 
+@routes.get("/api/vlc_playlist")
+async def api_vlc_playlist(request: web.Request):
+    """Generates a .m3u playlist file that opens directly in VLC on Windows/Mac/Android/iOS."""
+    video_url = request.query.get("url", "").strip()
+    title = request.query.get("title", "Velo Stream").strip()
+    if not video_url:
+        return web.Response(text="Missing URL", status=400)
+    m3u_content = f"#EXTM3U\n#EXTINF:-1,{title}\n{video_url}\n"
+    return web.Response(
+        text=m3u_content,
+        content_type="audio/x-mpegurl",
+        headers={"Content-Disposition": 'attachment; filename="play_in_vlc.m3u"'}
+    )
+
+
 @routes.post("/api/action")
 async def api_action(request: web.Request):
     body = await request.json()
@@ -1022,6 +1037,7 @@ async def api_action(request: web.Request):
     TASK_STATE[task_id] = {
         "id": task_id,
         "title": f"{media.get('title', 'Media')}",
+        "action": action,
         "done": False,
         "progress": 15,
         "status": "Resolving stream via TorBox...",
