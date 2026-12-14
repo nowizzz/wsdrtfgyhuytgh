@@ -228,6 +228,8 @@
   .modal-footer{padding:14px 26px;border-top:1px solid var(--border);background:#090909;display:flex;flex-direction:column;gap:10px;}
   .action-buttons{display:flex;flex-wrap:wrap;gap:10px;}
   .btn-season{background:#2563eb;color:#fff;border:none;padding:11px 20px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;}
+  .btn-vlc{background:#ff8800;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .btn-vlc:hover{opacity:0.9;}
   .btn-green{background:#10b981;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
   .btn-amber{background:#f59e0b;color:#000;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
   .status-box{font-size:13px;color:#e5e5e5;background:#141414;padding:12px 14px;border-radius:10px;border:1px solid var(--border);display:none;max-height:190px;overflow-y:auto;}
@@ -813,6 +815,11 @@ function copyText(txt, btn) {
   setTimeout(() => { btn.textContent = old; }, 1500);
 }
 
+function getVlcUrl(directUrl) {
+  if (!directUrl) return '#';
+  return 'vlc://' + directUrl.replace(/^https?:\/\//i, '');
+}
+
 function pollTask(taskId) {
   const statusBox = document.getElementById('statusBox');
   const timer = setInterval(async () => {
@@ -833,6 +840,7 @@ function pollTask(taskId) {
         html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08);">
           <span style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.label}</span>
           <div style="display:flex;gap:6px;flex:0 0 auto;">
+            <a class="btn-vlc" href="${getVlcUrl(it.direct_url)}" style="padding:5px 10px;font-size:11px;">▶ VLC</a>
             <a class="btn-green" href="${it.direct_url}" target="_blank" style="padding:5px 10px;font-size:11px;">⬇ Video</a>
             ${it.sub_url ? `<a class="btn-amber" href="${it.sub_url}" download style="padding:5px 10px;font-size:11px;">🇸🇦 SRT</a>` : ''}
           </div>
@@ -851,6 +859,7 @@ function pollTask(taskId) {
             <div style="font-size:12px;color:#a3a3a3;">${st.sub_status || ''}</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn-vlc" href="${getVlcUrl(st.direct_url)}">▶ Open in VLC</a>
             <a class="btn-green" href="${st.direct_url}" target="_blank">⬇ Direct Download</a>
             ${st.sub_url ? `<a class="btn-amber" href="${st.sub_url}" download>🇸🇦 Download Arabic SRT</a>` : ''}
             <button class="btn-sm" onclick="copyText('${st.direct_url}', this)">📋 Copy Link</button>
@@ -881,6 +890,7 @@ function renderActiveTasks() {
         <div class="item-sub">${t.status}</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
+        ${t.direct_url ? `<a class="btn-vlc" href="${getVlcUrl(t.direct_url)}">▶ VLC</a>` : ''}
         ${t.direct_url ? `<a class="btn-green" href="${t.direct_url}" target="_blank">⬇ Video</a>` : ''}
         ${t.sub_url ? `<a class="btn-amber" href="${t.sub_url}" download>🇸🇦 SRT</a>` : ''}
         <span class="item-quality">${t.done ? 'READY' : (t.progress || 0) + '%'}</span>
