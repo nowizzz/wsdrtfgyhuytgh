@@ -245,7 +245,6 @@
   .btn-vlc:hover{opacity:0.9;}
   .btn-season{background:#2563eb;color:#fff;border:none;padding:11px 18px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;}
   .btn-green{background:#10b981;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
-  .btn-amber{background:#f59e0b;color:#000;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
   .status-box{font-size:13px;color:#e5e5e5;background:#141414;padding:12px 14px;border-radius:10px;border:1px solid var(--border);display:none;max-height:210px;overflow-y:auto;}
   .status-box.show{display:block;}
 
@@ -260,7 +259,6 @@
   .player-video-wrap{position:relative;flex:1;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden;}
   #veloVideo{width:100%;height:100%;object-fit:contain;background:#000;}
 
-  /* Custom Styled WebVTT Subtitles */
   #veloVideo::cue{
     font-family:'Outfit', 'Segoe UI', Tahoma, sans-serif;
     font-size:var(--sub-size);
@@ -321,7 +319,7 @@
   }
 
   .ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
-  .ctrl-left, .ctrl-right{display:flex;align-items:center;gap:10px;}
+  .ctrl-left, .ctrl-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
   .p-btn{
     background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.16);
     color:#fff;padding:8px 13px;border-radius:9px;font-size:13px;font-weight:700;
@@ -383,7 +381,7 @@
     <div class="titlebar-right">
       <div class="status-dot-wrap">
         <span class="status-dot"></span>
-        <span class="status-text">Online · TorBox + Built-in Player</span>
+        <span class="status-text">Online · TorBox + AAC Cinema Engine</span>
       </div>
     </div>
   </div>
@@ -624,7 +622,7 @@
 
     <div class="player-center-spinner" id="playerSpinner">
       <div class="spinner-ring"></div>
-      <div style="font-size:13px;font-weight:700;color:#fff;" id="spinnerText">Buffering stream...</div>
+      <div style="font-size:13px;font-weight:700;color:#fff;" id="spinnerText">Loading stream & AAC audio...</div>
     </div>
 
     <!-- Top Overlay -->
@@ -698,6 +696,7 @@
         </div>
 
         <div class="ctrl-right">
+          <select id="audioTrackSelect" class="p-btn" onchange="changeAudioTrack(this.value)" style="background:#141414;display:none;" title="Audio Track"></select>
           <select id="speedSelect" class="p-btn" onchange="changePlaybackSpeed(this.value)" style="background:#141414;">
             <option value="0.75">0.75x</option>
             <option value="1" selected>1.0x</option>
@@ -724,8 +723,13 @@ let ACTIVE_QUALITY = 'ALL';
 let ACTIVE_TASKS = {};
 
 // Player State
+let PLAYER_RAW_URL = '';
 let PLAYER_SUBTITLES = [];
+let PLAYER_AUDIO_TRACKS = [];
+let PLAYER_DURATION = 0;
+let PLAYER_TIME_OFFSET = 0;
 let ACTIVE_SUB_ID = 'OFF';
+let ACTIVE_AUDIO_IDX = 0;
 let SUB_OFFSET_SEC = 0;
 let UI_HIDE_TIMER = null;
 
@@ -1053,7 +1057,7 @@ async function triggerAction(actionType) {
 
   const statusBox = document.getElementById('statusBox');
   statusBox.classList.add('show');
-  statusBox.textContent = 'Resolving stream & fetching embedded/external subtitles...';
+  statusBox.textContent = 'Resolving stream, audio tracks & subtitles...';
 
   const res = await fetch('/api/action', {
     method: 'POST',
@@ -1094,7 +1098,7 @@ function pollTask(taskId, actionType) {
         html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08);">
           <span style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.label}</span>
           <div style="display:flex;gap:6px;flex:0 0 auto;">
-            <button class="btn-play-now" style="padding:5px 10px;font-size:11px;" onclick='openCinemaPlayer(${JSON.stringify(it.label)}, ${JSON.stringify(it.direct_url)}, [])'>▶ Play</button>
+            <button class="btn-play-now" style="padding:5px 10px;font-size:11px;" onclick='openCinemaPlayer(${JSON.stringify(it.label)}, ${JSON.stringify(it.direct_url)}, [], [], 0)'>▶ Play</button>
             <a class="btn-vlc" href="${getVlcUrl(it.direct_url)}" style="padding:5px 10px;font-size:11px;">VLC</a>
             <a class="btn-green" href="${it.direct_url}" target="_blank" style="padding:5px 10px;font-size:11px;">⬇ Video</a>
           </div>
@@ -1110,7 +1114,13 @@ function pollTask(taskId, actionType) {
       const m3uLink = `/api/vlc_playlist?url=${encodeURIComponent(st.direct_url)}&title=${encodeURIComponent(st.filename || 'Velo Stream')}`;
 
       if (actionType === 'play') {
-        openCinemaPlayer(st.filename || CURRENT_MEDIA.title, st.direct_url, st.subtitles || []);
+        openCinemaPlayer(
+          st.filename || CURRENT_MEDIA.title,
+          st.direct_url,
+          st.subtitles || [],
+          st.audio_tracks || [],
+          st.duration || 0
+        );
       } else if (actionType === 'vlc') {
         window.location.href = vlcProtoUrl;
       }
@@ -1122,7 +1132,7 @@ function pollTask(taskId, actionType) {
             <div style="font-size:12px;color:#a3a3a3;">${st.status || ''}</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn-play-now" style="padding:9px 16px;" onclick='openCinemaPlayer(${JSON.stringify(st.filename || CURRENT_MEDIA.title)}, ${JSON.stringify(st.direct_url)}, ${JSON.stringify(st.subtitles || [])})'>▶ Watch Here</button>
+            <button class="btn-play-now" style="padding:9px 16px;" onclick='openCinemaPlayer(${JSON.stringify(st.filename || CURRENT_MEDIA.title)}, ${JSON.stringify(st.direct_url)}, ${JSON.stringify(st.subtitles || [])}, ${JSON.stringify(st.audio_tracks || [])}, ${st.duration || 0})'>▶ Watch Here</button>
             <a class="btn-vlc" href="${vlcProtoUrl}" style="padding:9px 14px;">🎬 Open in VLC</a>
             <a class="btn-sm" href="${m3uLink}" style="display:inline-flex;align-items:center;">📺 .m3u</a>
             <a class="btn-green" href="${st.direct_url}" target="_blank">⬇ Download</a>
@@ -1153,7 +1163,7 @@ function renderActiveTasks() {
         <div class="item-sub">${t.status}</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        ${t.direct_url ? `<button class="btn-play-now" style="padding:8px 14px;" onclick='openCinemaPlayer(${JSON.stringify(t.filename || t.title)}, ${JSON.stringify(t.direct_url)}, ${JSON.stringify(t.subtitles || [])})'>▶ Play in Velo</button>` : ''}
+        ${t.direct_url ? `<button class="btn-play-now" style="padding:8px 14px;" onclick='openCinemaPlayer(${JSON.stringify(t.filename || t.title)}, ${JSON.stringify(t.direct_url)}, ${JSON.stringify(t.subtitles || [])}, ${JSON.stringify(t.audio_tracks || [])}, ${t.duration || 0})'>▶ Play in Velo</button>` : ''}
         ${t.direct_url ? `<a class="btn-vlc" href="${getVlcUrl(t.direct_url)}" style="padding:8px 14px;">🎬 VLC</a>` : ''}
         ${t.direct_url ? `<a class="btn-green" href="${t.direct_url}" target="_blank">⬇ Video</a>` : ''}
         <span class="item-quality">${t.done ? 'READY' : (t.progress || 0) + '%'}</span>
@@ -1172,6 +1182,16 @@ function closeModal() {
 const video = document.getElementById('veloVideo');
 const overlay = document.getElementById('playerOverlay');
 const seekSlider = document.getElementById('seekSlider');
+const spinnerEl = document.getElementById('playerSpinner');
+
+function showSpinner(msg) {
+  if (msg) document.getElementById('spinnerText').textContent = msg;
+  spinnerEl.classList.add('show');
+}
+
+function hideSpinner() {
+  spinnerEl.classList.remove('show');
+}
 
 function formatTime(sec) {
   if (!isFinite(sec) || sec < 0) return '00:00';
@@ -1182,31 +1202,57 @@ function formatTime(sec) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function openCinemaPlayer(title, directUrl, subtitlesList) {
+function buildProxyStreamUrl(startSec = 0, audioIdx = 0) {
+  return `/api/stream_proxy?url=${encodeURIComponent(PLAYER_RAW_URL)}&start=${startSec.toFixed(1)}&audio=${audioIdx}`;
+}
+
+function startProxyPlayback(startSec, audioIdx, autoPlay = true) {
+  PLAYER_TIME_OFFSET = startSec;
+  showSpinner('Converting audio to AAC & buffering...');
+  video.src = buildProxyStreamUrl(startSec, audioIdx);
+  video.load();
+  if (autoPlay) {
+    video.play().catch(() => {});
+  }
+  if (ACTIVE_SUB_ID !== 'OFF') {
+    selectPlayerSubtitle(ACTIVE_SUB_ID);
+  }
+}
+
+function openCinemaPlayer(title, directUrl, subtitlesList, audioTracks = [], durationSec = 0) {
+  PLAYER_RAW_URL = directUrl;
   PLAYER_SUBTITLES = subtitlesList || [];
+  PLAYER_AUDIO_TRACKS = audioTracks || [];
+  PLAYER_DURATION = Number(durationSec) || 0;
+  PLAYER_TIME_OFFSET = 0;
+  ACTIVE_AUDIO_IDX = 0;
   SUB_OFFSET_SEC = 0;
+
   document.getElementById('subOffsetVal').textContent = '0.0s';
   document.getElementById('playerTitle').textContent = title;
   document.getElementById('playerExternalVlcBtn').href = getVlcUrl(directUrl);
-  document.getElementById('playerSpinner').classList.add('show');
-  document.getElementById('spinnerText').textContent = 'Loading stream...';
 
-  // Remove old tracks
-  video.querySelectorAll('track').forEach(t => t.remove());
+  const audSel = document.getElementById('audioTrackSelect');
+  audSel.innerHTML = '';
+  if (PLAYER_AUDIO_TRACKS.length > 1) {
+    PLAYER_AUDIO_TRACKS.forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = a.audio_index;
+      opt.textContent = `🔊 ${a.label}`;
+      audSel.appendChild(opt);
+    });
+    audSel.style.display = 'inline-flex';
+  } else {
+    audSel.style.display = 'none';
+  }
 
-  video.src = directUrl;
   overlay.classList.add('open');
   buildPlayerSubtitleMenu();
 
-  // Auto-select default Arabic subtitle if available
   const defSub = PLAYER_SUBTITLES.find(s => s.default) || PLAYER_SUBTITLES[0];
-  if (defSub) {
-    selectPlayerSubtitle(defSub.id);
-  } else {
-    selectPlayerSubtitle('OFF');
-  }
+  ACTIVE_SUB_ID = defSub ? defSub.id : 'OFF';
 
-  video.play().catch(() => {});
+  startProxyPlayback(0, 0, true);
   resetUiTimer();
 }
 
@@ -1214,8 +1260,15 @@ function closeCinemaPlayer() {
   video.pause();
   video.removeAttribute('src');
   video.load();
+  hideSpinner();
   overlay.classList.remove('open');
   toggleSubDrawer(false);
+}
+
+function changeAudioTrack(idx) {
+  ACTIVE_AUDIO_IDX = parseInt(idx, 10) || 0;
+  const currentPos = PLAYER_TIME_OFFSET + (video.currentTime || 0);
+  startProxyPlayback(currentPos, ACTIVE_AUDIO_IDX, !video.paused);
 }
 
 function buildPlayerSubtitleMenu() {
@@ -1242,18 +1295,26 @@ function buildPlayerSubtitleMenu() {
   });
 }
 
+function applyCueOffset(deltaSec) {
+  const tt = video.textTracks[0];
+  if (!tt || !tt.cues) return;
+  for (let i = 0; i < tt.cues.length; i++) {
+    tt.cues[i].startTime = Math.max(0, tt.cues[i].startTime + deltaSec);
+    tt.cues[i].endTime = Math.max(0.1, tt.cues[i].endTime + deltaSec);
+  }
+}
+
 async function selectPlayerSubtitle(subId) {
   ACTIVE_SUB_ID = subId;
   buildPlayerSubtitleMenu();
 
-  // Disable all existing textTracks
   for (let i = 0; i < video.textTracks.length; i++) {
     video.textTracks[i].mode = 'disabled';
   }
   video.querySelectorAll('track').forEach(t => t.remove());
 
   if (subId === 'OFF') {
-    document.getElementById('playerSubtitleInfo').textContent = 'Subtitles: Off';
+    document.getElementById('playerSubtitleInfo').textContent = 'Subtitles: Off · Audio: AAC Stereo';
     return;
   }
 
@@ -1270,21 +1331,13 @@ async function selectPlayerSubtitle(subId) {
   track.addEventListener('load', () => {
     if (video.textTracks[0]) {
       video.textTracks[0].mode = 'showing';
-      if (SUB_OFFSET_SEC !== 0) applyCueOffset(SUB_OFFSET_SEC);
+      const totalShift = SUB_OFFSET_SEC - PLAYER_TIME_OFFSET;
+      if (totalShift !== 0) applyCueOffset(totalShift);
     }
-    document.getElementById('playerSubtitleInfo').textContent = `Subtitle Active: ${chosen ? chosen.label : subId}`;
+    document.getElementById('playerSubtitleInfo').textContent = `Subtitle: ${chosen ? chosen.label : subId}`;
   });
 
   video.appendChild(track);
-}
-
-function applyCueOffset(deltaSec) {
-  const tt = video.textTracks[0];
-  if (!tt || !tt.cues) return;
-  for (let i = 0; i < tt.cues.length; i++) {
-    tt.cues[i].startTime = Math.max(0, tt.cues[i].startTime + deltaSec);
-    tt.cues[i].endTime = Math.max(0.1, tt.cues[i].endTime + deltaSec);
-  }
 }
 
 function shiftSubtitleOffset(delta) {
@@ -1321,8 +1374,25 @@ function togglePlayPause() {
   else video.pause();
 }
 
+function seekToAbsolute(targetSec) {
+  const totalDur = PLAYER_DURATION || video.duration || 0;
+  const clamped = Math.max(0, totalDur > 0 ? Math.min(totalDur - 1, targetSec) : targetSec);
+  const relPos = clamped - PLAYER_TIME_OFFSET;
+
+  if (relPos >= 0 && video.buffered && video.buffered.length > 0) {
+    for (let i = 0; i < video.buffered.length; i++) {
+      if (relPos >= video.buffered.start(i) && relPos <= video.buffered.end(i)) {
+        video.currentTime = relPos;
+        return;
+      }
+    }
+  }
+  startProxyPlayback(clamped, ACTIVE_AUDIO_IDX, true);
+}
+
 function skipSeconds(sec) {
-  video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + sec));
+  const currentAbs = PLAYER_TIME_OFFSET + (video.currentTime || 0);
+  seekToAbsolute(currentAbs + sec);
 }
 
 function toggleMute() {
@@ -1345,30 +1415,38 @@ function togglePiP() {
   else if (video.requestPictureInPicture) video.requestPictureInPicture().catch(() => {});
 }
 
-// Video Events
+// Reliable Video Events (Fixes stuck Loading spinner)
+video.addEventListener('loadeddata', hideSpinner);
+video.addEventListener('canplay', hideSpinner);
+video.addEventListener('playing', hideSpinner);
 video.addEventListener('play', () => {
   document.getElementById('btnPlayPause').textContent = '⏸ Pause';
-  document.getElementById('playerSpinner').classList.remove('show');
 });
 video.addEventListener('pause', () => {
   document.getElementById('btnPlayPause').textContent = '▶ Play';
+  hideSpinner();
 });
 video.addEventListener('waiting', () => {
-  document.getElementById('playerSpinner').classList.add('show');
+  if (video.readyState < 3) showSpinner('Buffering...');
 });
-video.addEventListener('playing', () => {
-  document.getElementById('playerSpinner').classList.remove('show');
+video.addEventListener('error', () => {
+  hideSpinner();
+  document.getElementById('playerSubtitleInfo').textContent = 'Stream error — try Open in VLC or another source';
 });
 video.addEventListener('timeupdate', () => {
-  if (!isNaN(video.duration)) {
-    seekSlider.max = video.duration;
-    seekSlider.value = video.currentTime;
-    document.getElementById('curTimeLbl').textContent = formatTime(video.currentTime);
-    document.getElementById('durTimeLbl').textContent = formatTime(video.duration);
+  if (video.readyState >= 3) hideSpinner();
+  const absCurrent = PLAYER_TIME_OFFSET + (video.currentTime || 0);
+  const totalDur = PLAYER_DURATION || (isFinite(video.duration) ? PLAYER_TIME_OFFSET + video.duration : 0);
+  if (totalDur > 0) {
+    seekSlider.max = totalDur;
+    seekSlider.value = absCurrent;
+    document.getElementById('durTimeLbl').textContent = formatTime(totalDur);
   }
+  document.getElementById('curTimeLbl').textContent = formatTime(absCurrent);
 });
-seekSlider.addEventListener('input', () => {
-  video.currentTime = parseFloat(seekSlider.value);
+
+seekSlider.addEventListener('change', () => {
+  seekToAbsolute(parseFloat(seekSlider.value));
 });
 document.getElementById('volSlider').addEventListener('input', (e) => {
   video.volume = parseFloat(e.target.value);
@@ -1393,7 +1471,7 @@ function resetUiTimer() {
 }
 document.getElementById('playerWrap').addEventListener('mousemove', resetUiTimer);
 
-// Keyboard shortcuts when player is open
+// Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
   if (!overlay.classList.contains('open')) return;
   if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
