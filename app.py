@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Velo Web App — Ready for Render Deployment with VLC Support
+Velo Web App — Built-in Cinema Player + Embedded & External Subtitles (Render Ready)
 """
 
 import asyncio
@@ -84,8 +84,7 @@ class Config:
         if "AIOSTREAMS_MANIFEST_URL" in data and data["AIOSTREAMS_MANIFEST_URL"].strip():
             cls.AIOSTREAMS_MANIFEST_URL = data["AIOSTREAMS_MANIFEST_URL"].strip()
 
-        payload = cls.to_dict()
-        cls.CONFIG_FILE.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        cls.CONFIG_FILE.write_text(json.dumps(cls.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
 
     @classmethod
     def to_dict(cls) -> Dict:
@@ -101,6 +100,7 @@ class Config:
 Config.load()
 Config.SUBS_DIR.mkdir(parents=True, exist_ok=True)
 TASK_STATE: Dict[str, Dict] = {}
+SUB_CATALOG_CACHE: Dict[str, Dict] = {}
 
 
 # ==========================================
@@ -412,7 +412,7 @@ class StremioPrismEngine:
 
 
 # ==========================================
-# 5. TorBox Resolver & FFprobe Inspector
+# 5. TorBox Resolver & FFprobe Track Extractor
 # ==========================================
 class TorBoxVerifier:
     def __init__(self, session: aiohttp.ClientSession):
@@ -454,7 +454,7 @@ class TorBoxVerifier:
             stream_url
         ]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=12)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
             if p.returncode != 0 or not p.stdout:
                 return []
             info = json.loads(p.stdout)
@@ -469,14 +469,14 @@ class TorBoxVerifier:
                     "lang": lang,
                     "title": title,
                     "codec": codec,
-                    "label": f"{lang} ({title})" if title else lang
+                    "label": f"{lang.upper()} — {title}" if title else lang.upper()
                 })
             return tracks
         except Exception:
             return []
 
     @staticmethod
-    def extract_embedded_english_srt(stream_url: str, sub_index: int) -> Optional[str]:
+    def extract_embedded_srt(stream_url: str, sub_index: int) -> Optional[str]:
         if not shutil.which("ffmpeg"):
             return None
         cmd = [
@@ -486,8 +486,8 @@ class TorBoxVerifier:
             "-f", "srt", "pipe:1"
         ]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
-            if p.returncode == 0 and len(p.stdout.strip()) > 100:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if p.returncode == 0 and len(p.stdout.strip()) > 60:
                 return p.stdout
         except Exception:
             pass
@@ -531,10 +531,11 @@ class TorBoxVerifier:
     ) -> Dict:
         out = {
             "embedded_ar": item.get("meta_ar_hint", False),
-            "embed_reason": item.get("meta_ar_reason") or "Not embedded (will auto-sync from Subdl / Subsource)",
+            "embed_reason": item.get("meta_ar_reason") or "External Subtitles Ready",
             "direct_url": item.get("direct_url", ""),
             "filename": item.get("bh_filename", ""),
             "tracks_info": [],
+            "bundled_subs": [],
             "resolved_files": []
         }
 
@@ -552,7 +553,7 @@ class TorBoxVerifier:
             ar_tracks = [tr["label"] for tr in tracks if any(k in tr["label"].lower() for k in ["ara", "arabic"])]
             if ar_tracks:
                 out["embedded_ar"] = True
-                out["embed_reason"] = f"100% Verified Embedded Track: {', '.join(ar_tracks)}"
+                out["embed_reason"] = f"Embedded Track: {', '.join(ar_tracks)}"
             return out
 
         h = item.get("hash")
@@ -589,11 +590,24 @@ class TorBoxVerifier:
                 return out
 
             files = t_data.get("files", [])
-            ar_sidecars = [
-                f["name"] for f in files
+            sidecars = [
+                f for f in files
                 if Path(f["name"]).suffix.lower() in {".srt", ".ass", ".vtt"}
-                and any(k in f["name"].lower() for k in ["arab", "ara", ".ar.", "_ar."])
             ]
+            for sc in sidecars:
+                params = {
+                    "token": Config.TORBOX_API_KEY,
+                    "torrent_id": torrent_id,
+                    "file_id": sc["id"],
+                    "zip_link": "false"
+                }
+                async with self.session.get(f"{Config.TORBOX_BASE}/torrents/requestdl", headers=self.headers, params=params, timeout=10) as rdl:
+                    dl_j = await rdl.json()
+                    if dl_j.get("success"):
+                        out["bundled_subs"].append({
+                            "name": Path(sc["name"]).name,
+                            "url": dl_j["data"]
+                        })
 
             videos = [
                 f for f in files
@@ -635,24 +649,16 @@ class TorBoxVerifier:
             out["filename"] = first["filename"]
             out["direct_url"] = first["direct_url"]
 
-            if ar_sidecars:
-                out["embedded_ar"] = True
-                out["embed_reason"] = f"100% Verified (Bundled Arabic sub: {Path(ar_sidecars[0]).name})"
-                return out
-
             if first["direct_url"]:
                 tracks = await asyncio.to_thread(self._probe_mkv_subtitles, first["direct_url"])
                 out["tracks_info"] = tracks
                 ar_tracks = [tr["label"] for tr in tracks if any(k in tr["label"].lower() for k in ["ara", "arabic"])]
                 if ar_tracks:
                     out["embedded_ar"] = True
-                    out["embed_reason"] = f"100% Verified Embedded Track: {', '.join(ar_tracks)}"
+                    out["embed_reason"] = f"Embedded Track: {', '.join(ar_tracks)}"
                 elif item.get("meta_ar_hint"):
                     out["embedded_ar"] = True
                     out["embed_reason"] = item.get("meta_ar_reason") or "Verified via Addon Tag"
-                elif tracks:
-                    labels = [tr["label"] for tr in tracks[:4]]
-                    out["embed_reason"] = f"Not embedded (MKV Tracks: {', '.join(labels)})"
 
         except Exception:
             pass
@@ -660,7 +666,7 @@ class TorBoxVerifier:
 
 
 # ==========================================
-# 6. Subdl + Subsource Auto-Sync Engine
+# 6. Subdl + Subsource Search, Sync & WebVTT Engine
 # ==========================================
 class SubdlSubsourceSyncEngine:
     def __init__(self, session: aiohttp.ClientSession):
@@ -674,6 +680,16 @@ class SubdlSubsourceSyncEngine:
             except UnicodeDecodeError:
                 continue
         return raw.decode("utf-8", errors="replace")
+
+    @staticmethod
+    def srt_to_vtt(srt_text: str) -> str:
+        """Converts standard SRT text into clean HTML5 WebVTT format."""
+        txt = srt_text.replace("\r\n", "\n").strip()
+        if txt.startswith("WEBVTT"):
+            return txt
+        # Convert 00:01:23,456 --> 00:01:25,789 to 00:01:23.456 --> 00:01:25.789
+        txt = re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", txt)
+        return "WEBVTT\n\n" + txt + "\n"
 
     @staticmethod
     def parse_srt_ms(text: str) -> List[Tuple[int, int, str]]:
@@ -700,7 +716,7 @@ class SubdlSubsourceSyncEngine:
         return f"{h:02}:{m:02}:{s:02},{mmm:03}"
 
     @classmethod
-    def apply_sync_shift(cls, srt_path: Path, offset_ms: int, scale: float = 1.0):
+    def shift_srt_text(cls, srt_text: str, offset_ms: int, scale: float = 1.0) -> str:
         pat = re.compile(r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})")
 
         def _repl(m):
@@ -708,15 +724,14 @@ class SubdlSubsourceSyncEngine:
             orig = (h * 3600 + mi * 60 + s) * 1000 + ms
             return cls._ms_to_ts((orig * scale) + offset_ms)
 
-        txt = cls.repair_arabic_encoding(srt_path.read_bytes())
-        srt_path.write_text(pat.sub(_repl, txt), encoding="utf-8")
+        return pat.sub(_repl, srt_text)
 
     @classmethod
-    def fast_sync_to_reference(cls, ar_srt: Path, en_ref_text: str):
-        ar_blocks = cls.parse_srt_ms(cls.repair_arabic_encoding(ar_srt.read_bytes()))
+    def fast_sync_text(cls, ar_text: str, en_ref_text: str) -> str:
+        ar_blocks = cls.parse_srt_ms(ar_text)
         en_blocks = cls.parse_srt_ms(en_ref_text)
         if len(ar_blocks) < 3 or len(en_blocks) < 3:
-            return
+            return ar_text
 
         spam = ("subdl", "subsource", "opensubtitles", "ترجمة", "تعديل", "مزامنة", "@")
         valid_ar = [b for b in ar_blocks if not any(k in b[2].lower() for k in spam)] or ar_blocks
@@ -733,9 +748,10 @@ class SubdlSubsourceSyncEngine:
 
         offset = int(round(en_start - (ar_start * scale)))
         if abs(offset) > 120 or scale != 1.0:
-            cls.apply_sync_shift(ar_srt, offset_ms=offset, scale=scale)
+            return cls.shift_srt_text(ar_text, offset_ms=offset, scale=scale)
+        return ar_text
 
-    async def _search_subdl(self, imdb_id: str, lang: str, season: Optional[int], episode: Optional[int]) -> List[Dict]:
+    async def search_subdl(self, imdb_id: str, lang: str, season: Optional[int], episode: Optional[int]) -> List[Dict]:
         params = {
             "api_key": Config.SUBDL_API_KEY,
             "imdb_id": imdb_id,
@@ -759,12 +775,12 @@ class SubdlSubsourceSyncEngine:
                     u = s.get("url", "")
                     if u and not u.startswith("http"):
                         u = f"https://dl.subdl.com{u}"
-                    out.append({"provider": "Subdl", "release": rel, "url": u})
+                    out.append({"provider": "Subdl", "lang": lang, "release": rel, "url": u})
                 return out
         except Exception:
             return []
 
-    async def _search_subsource(self, imdb_id: str, title: str, lang: str, season: Optional[int], episode: Optional[int]) -> List[Dict]:
+    async def search_subsource(self, imdb_id: str, title: str, lang: str, season: Optional[int], episode: Optional[int]) -> List[Dict]:
         t_lang = "arabic" if lang == "ar" else "english"
         headers = {"X-API-Key": Config.SUBSOURCE_API_KEY, "Content-Type": "application/json"}
         try:
@@ -795,16 +811,17 @@ class SubdlSubsourceSyncEngine:
                             continue
                     out.append({
                         "provider": "Subsource",
+                        "lang": lang,
                         "release": rel,
                         "sub_id": s.get("subId"),
                         "movie": link_name,
-                        "lang": t_lang
+                        "t_lang": t_lang
                     })
                 return out
         except Exception:
             return []
 
-    async def _download_subtitle_file(self, sub: Dict, target_episode: Optional[int] = None) -> Optional[Tuple[bytes, str]]:
+    async def download_subtitle_text(self, sub: Dict, target_episode: Optional[int] = None) -> Optional[str]:
         zbytes = None
         if sub["provider"] == "Subdl" and sub.get("url"):
             async with self.session.get(sub["url"]) as r:
@@ -815,10 +832,15 @@ class SubdlSubsourceSyncEngine:
             async with self.session.post(
                 "https://api.subsource.net/api/downloadSub",
                 headers=headers,
-                json={"movie": sub["movie"], "lang": sub["lang"], "id": sub["sub_id"]}
+                json={"movie": sub["movie"], "lang": sub["t_lang"], "id": sub["sub_id"]}
             ) as r:
                 if r.status == 200:
                     zbytes = await r.read()
+        elif sub["provider"] == "TorBoxBundled" and sub.get("url"):
+            async with self.session.get(sub["url"]) as r:
+                if r.status == 200:
+                    return self.repair_arabic_encoding(await r.read())
+
         if not zbytes:
             return None
 
@@ -833,83 +855,123 @@ class SubdlSubsourceSyncEngine:
                         if re.search(rf"E0?{target_episode}(?!\d)", Path(n).name, flags=re.I)
                     ]
                     if ep_matches:
-                        return zf.read(ep_matches[0]), Path(ep_matches[0]).suffix
-                return zf.read(srts[0]), Path(srts[0]).suffix
+                        return self.repair_arabic_encoding(zf.read(ep_matches[0]))
+                return self.repair_arabic_encoding(zf.read(srts[0]))
         except zipfile.BadZipFile:
-            return zbytes, ".srt"
+            return self.repair_arabic_encoding(zbytes)
 
-    async def fetch_and_sync_episode(
+    async def build_subtitle_options(
         self,
         imdb_id: str,
         title: str,
         release_group: str,
-        video_stem: str,
         stream_url: str,
         tracks_info: List[Dict],
-        save_dir: Path,
+        bundled_subs: List[Dict],
         season: Optional[int] = None,
         episode: Optional[int] = None
-    ) -> Optional[Path]:
-        save_dir.mkdir(parents=True, exist_ok=True)
+    ) -> List[Dict]:
+        """Builds a unified list of Embedded + Bundled + Subdl + Subsource subtitle options."""
+        options: List[Dict] = []
 
-        def _score(s: Dict) -> int:
-            sc = 10 if s["provider"] == "Subsource" else 5
-            rel_up = s["release"].upper()
-            if release_group and release_group in rel_up:
-                sc += 100
-            if any(k in rel_up for k in ["BLURAY", "WEB-DL", "WEBRIP"]):
-                sc += 15
-            return sc
+        # 1. Embedded MKV Tracks
+        for tr in tracks_info:
+            if tr.get("codec") in ("subrip", "ass", "ssa", "mov_text", "webvtt", "text"):
+                cid = f"emb_{len(SUB_CATALOG_CACHE)}_{tr['sub_index']}"
+                SUB_CATALOG_CACHE[cid] = {
+                    "kind": "embedded",
+                    "stream_url": stream_url,
+                    "sub_index": tr["sub_index"],
+                    "lang": tr["lang"]
+                }
+                is_ar = any(k in tr["label"].lower() for k in ["ara", "arabic"])
+                options.append({
+                    "id": cid,
+                    "group": "Embedded",
+                    "lang": "ar" if is_ar else tr["lang"],
+                    "label": f"[Embedded] {tr['label']}",
+                    "default": is_ar
+                })
 
-        ar_subdl, ar_subsrc = await asyncio.gather(
-            self._search_subdl(imdb_id, "ar", season, episode),
-            self._search_subsource(imdb_id, title, "ar", season, episode)
-        )
-        all_ar = ar_subdl + ar_subsrc
-        if not all_ar:
-            return None
+        # 2. Bundled Torrent Sidecars
+        for b in bundled_subs:
+            cid = f"bnd_{len(SUB_CATALOG_CACHE)}"
+            SUB_CATALOG_CACHE[cid] = {
+                "kind": "external",
+                "sub_meta": {"provider": "TorBoxBundled", "url": b["url"], "release": b["name"]},
+                "episode": episode,
+                "stream_url": stream_url,
+                "tracks_info": tracks_info
+            }
+            is_ar = any(k in b["name"].lower() for k in ["arab", "ara", ".ar.", "_ar."])
+            options.append({
+                "id": cid,
+                "group": "Torrent File",
+                "lang": "ar" if is_ar else "en",
+                "label": f"[Torrent] {b['name']}",
+                "default": is_ar and not any(o["default"] for o in options)
+            })
 
-        all_ar.sort(key=_score, reverse=True)
-        best_ar = all_ar[0]
-        exact_match = bool(release_group and (release_group in best_ar["release"].upper()))
+        # 3. External API Subtitles (Subdl + Subsource)
+        if imdb_id:
+            ar_subdl, ar_subsrc, en_subdl, en_subsrc = await asyncio.gather(
+                self.search_subdl(imdb_id, "ar", season, episode),
+                self.search_subsource(imdb_id, title, "ar", season, episode),
+                self.search_subdl(imdb_id, "en", season, episode),
+                self.search_subsource(imdb_id, title, "en", season, episode),
+            )
 
-        dl_ar = await self._download_subtitle_file(best_ar, target_episode=episode)
-        if not dl_ar:
-            return None
+            def _score(s: Dict) -> int:
+                sc = 10 if s["provider"] == "Subsource" else 5
+                rel_up = s["release"].upper()
+                if release_group and release_group in rel_up:
+                    sc += 100
+                if any(k in rel_up for k in ["BLURAY", "WEB-DL", "WEBRIP"]):
+                    sc += 15
+                return sc
 
-        raw_bytes, ext = dl_ar
-        clean_ar_text = self.repair_arabic_encoding(raw_bytes)
-        safe_stem = re.sub(r"[^A-Za-z0-9._-]", "_", video_stem)
-        out_path = save_dir / f"{safe_stem}.ar{ext}"
-        out_path.write_text(clean_ar_text, encoding="utf-8")
+            ar_all = sorted(ar_subdl + ar_subsrc, key=_score, reverse=True)[:15]
+            en_all = sorted(en_subdl + en_subsrc, key=_score, reverse=True)[:8]
 
-        if not exact_match and ext.lower() == ".srt":
-            en_ref_text = None
-            eng_tracks = [
-                t for t in tracks_info
-                if "eng" in t["lang"].lower() and t["codec"] in ("subrip", "ass", "mov_text", "webvtt")
-            ]
-            if eng_tracks and stream_url:
-                en_ref_text = await asyncio.to_thread(
-                    TorBoxVerifier.extract_embedded_english_srt, stream_url, eng_tracks[0]["sub_index"]
-                )
+            for idx, s in enumerate(ar_all):
+                cid = f"ext_ar_{len(SUB_CATALOG_CACHE)}"
+                SUB_CATALOG_CACHE[cid] = {
+                    "kind": "external",
+                    "sub_meta": s,
+                    "episode": episode,
+                    "stream_url": stream_url,
+                    "tracks_info": tracks_info,
+                    "auto_sync": not (release_group and release_group in s["release"].upper())
+                }
+                rel_short = s["release"][:52] or "Arabic Subtitle"
+                options.append({
+                    "id": cid,
+                    "group": s["provider"],
+                    "lang": "ar",
+                    "label": f"🇸🇦 [{s['provider']}] {rel_short}",
+                    "default": (idx == 0) and not any(o["default"] for o in options)
+                })
 
-            if not en_ref_text:
-                en_subdl, en_subsrc = await asyncio.gather(
-                    self._search_subdl(imdb_id, "en", season, episode),
-                    self._search_subsource(imdb_id, title, "en", season, episode)
-                )
-                all_en = en_subdl + en_subsrc
-                if all_en:
-                    all_en.sort(key=_score, reverse=True)
-                    dl_en = await self._download_subtitle_file(all_en[0], target_episode=episode)
-                    if dl_en:
-                        en_ref_text = self.repair_arabic_encoding(dl_en[0])
+            for s in en_all:
+                cid = f"ext_en_{len(SUB_CATALOG_CACHE)}"
+                SUB_CATALOG_CACHE[cid] = {
+                    "kind": "external",
+                    "sub_meta": s,
+                    "episode": episode,
+                    "stream_url": stream_url,
+                    "tracks_info": tracks_info,
+                    "auto_sync": False
+                }
+                rel_short = s["release"][:52] or "English Subtitle"
+                options.append({
+                    "id": cid,
+                    "group": s["provider"],
+                    "lang": "en",
+                    "label": f"🇬🇧 [{s['provider']}] {rel_short}",
+                    "default": False
+                })
 
-            if en_ref_text:
-                self.fast_sync_to_reference(out_path, en_ref_text)
-
-        return out_path
+        return options
 
 
 # ==========================================
@@ -991,21 +1053,68 @@ async def api_streams(request: web.Request):
     return web.json_response({"streams": streams})
 
 
-@routes.get("/api/download_sub/{filename}")
-async def api_download_sub(request: web.Request):
-    fname = Path(request.match_info["filename"]).name
-    sub_file = Config.SUBS_DIR / fname
-    if not sub_file.exists():
-        return web.Response(text="Subtitle not found", status=404)
-    return web.FileResponse(
-        sub_file,
-        headers={"Content-Disposition": f'attachment; filename="{fname}"'}
+@routes.get("/api/sub_vtt/{sub_id}")
+async def api_serve_sub_vtt(request: web.Request):
+    """Extracts embedded or external subtitle on-the-fly, syncs it, and returns WebVTT for HTML5 player."""
+    sub_id = request.match_info["sub_id"]
+    fmt = request.query.get("fmt", "vtt")
+    entry = SUB_CATALOG_CACHE.get(sub_id)
+    if not entry:
+        return web.Response(text="WEBVTT\n\n", content_type="text/vtt")
+
+    sub_engine: SubdlSubsourceSyncEngine = request.app["sub_engine"]
+    cached_srt_path = Config.SUBS_DIR / f"{sub_id}.srt"
+
+    if cached_srt_path.exists():
+        srt_text = cached_srt_path.read_text(encoding="utf-8")
+    else:
+        srt_text = ""
+        if entry["kind"] == "embedded":
+            extracted = await asyncio.to_thread(
+                TorBoxVerifier.extract_embedded_srt,
+                entry["stream_url"],
+                entry["sub_index"]
+            )
+            if extracted:
+                srt_text = extracted
+        elif entry["kind"] == "external":
+            dl_txt = await sub_engine.download_subtitle_text(entry["sub_meta"], entry.get("episode"))
+            if dl_txt:
+                srt_text = dl_txt
+                if entry.get("auto_sync") and entry.get("tracks_info") and entry.get("stream_url"):
+                    eng_tracks = [
+                        t for t in entry["tracks_info"]
+                        if "eng" in t["lang"].lower() and t["codec"] in ("subrip", "ass", "mov_text", "webvtt")
+                    ]
+                    if eng_tracks:
+                        en_ref = await asyncio.to_thread(
+                            TorBoxVerifier.extract_embedded_srt,
+                            entry["stream_url"],
+                            eng_tracks[0]["sub_index"]
+                        )
+                        if en_ref:
+                            srt_text = sub_engine.fast_sync_text(srt_text, en_ref)
+
+        if srt_text:
+            cached_srt_path.write_text(srt_text, encoding="utf-8")
+
+    if fmt == "srt":
+        return web.Response(
+            text=srt_text,
+            content_type="application/x-subrip; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{sub_id}.srt"'}
+        )
+
+    vtt_text = sub_engine.srt_to_vtt(srt_text)
+    return web.Response(
+        text=vtt_text,
+        content_type="text/vtt; charset=utf-8",
+        headers={"Access-Control-Allow-Origin": "*"}
     )
 
 
 @routes.get("/api/vlc_playlist")
 async def api_vlc_playlist(request: web.Request):
-    """Generates a .m3u playlist file that opens directly in VLC on Windows/Mac/Android/iOS."""
     video_url = request.query.get("url", "").strip()
     title = request.query.get("title", "Velo Stream").strip()
     if not video_url:
@@ -1021,7 +1130,7 @@ async def api_vlc_playlist(request: web.Request):
 @routes.post("/api/action")
 async def api_action(request: web.Request):
     body = await request.json()
-    action = body.get("action", "resolve")
+    action = body.get("action", "play")
     media = body.get("media", {})
     stream = body.get("stream", {})
     season = body.get("season")
@@ -1042,7 +1151,8 @@ async def api_action(request: web.Request):
         "progress": 15,
         "status": "Resolving stream via TorBox...",
         "error": None,
-        "items": []
+        "items": [],
+        "subtitles": []
     }
 
     async def _run_job():
@@ -1076,46 +1186,24 @@ async def api_action(request: web.Request):
                     res = await verifier.inspect_and_resolve(
                         ep_stream, season=int(season), episode=int(ep_num), allow_multi_pack=True, task_id=task_id
                     )
-
-                    if idx == 0 and len(res.get("resolved_files", [])) > 1:
-                        for pf in res["resolved_files"]:
-                            sub_url = None
-                            if not res["embedded_ar"] and media.get("imdb_id"):
-                                sp = await sub_engine.fetch_and_sync_episode(
-                                    media["imdb_id"], media["title"], ep_stream.get("release_group", ""),
-                                    Path(pf["filename"]).stem, pf["direct_url"], [], Config.SUBS_DIR,
-                                    int(season), pf.get("episode_num")
-                                )
-                                if sp and sp.exists():
-                                    sub_url = f"/api/download_sub/{sp.name}"
-                            generated_items.append({
-                                "label": f"E{int(pf.get('episode_num') or 0):02d} — {pf['filename']}",
-                                "direct_url": pf["direct_url"],
-                                "sub_url": sub_url
-                            })
-                        break
-
                     r_files = res.get("resolved_files", [])
                     if not r_files and res.get("direct_url"):
                         r_files = [{"filename": f"{media['title']}.{ep_code}.mkv", "direct_url": res["direct_url"], "episode_num": ep_num}]
                     if not r_files:
                         continue
 
-                    tf = r_files[0]
-                    sub_url = None
-                    if not res["embedded_ar"] and media.get("imdb_id"):
-                        sp = await sub_engine.fetch_and_sync_episode(
-                            media["imdb_id"], media["title"], ep_stream.get("release_group", ""),
-                            Path(tf["filename"]).stem, tf["direct_url"], res.get("tracks_info", []),
-                            Config.SUBS_DIR, int(season), int(ep_num)
-                        )
-                        if sp and sp.exists():
-                            sub_url = f"/api/download_sub/{sp.name}"
+                    if idx == 0 and len(r_files) > 1:
+                        for pf in r_files:
+                            generated_items.append({
+                                "label": f"E{int(pf.get('episode_num') or 0):02d} — {pf['filename']}",
+                                "direct_url": pf["direct_url"]
+                            })
+                        break
 
+                    tf = r_files[0]
                     generated_items.append({
                         "label": f"{ep_code} — {tf['filename']}",
-                        "direct_url": tf["direct_url"],
-                        "sub_url": sub_url
+                        "direct_url": tf["direct_url"]
                     })
 
                 TASK_STATE[task_id]["items"] = generated_items
@@ -1144,28 +1232,25 @@ async def api_action(request: web.Request):
             direct_url = tf["direct_url"]
             fname = tf["filename"]
 
-            sub_url = None
-            sub_status = "Embedded Arabic Subtitles Verified" if res["embedded_ar"] else "Searching Arabic Subtitle..."
-            if not res["embedded_ar"] and media.get("imdb_id"):
-                TASK_STATE[task_id]["progress"] = 65
-                TASK_STATE[task_id]["status"] = "Fetching & Auto-Syncing Arabic Subtitle..."
-                sub_path = await sub_engine.fetch_and_sync_episode(
-                    media["imdb_id"], media.get("title", ""), stream.get("release_group", ""),
-                    Path(fname).stem, direct_url, res.get("tracks_info", []), Config.SUBS_DIR,
-                    int(season) if season else None, int(episode) if episode else None
-                )
-                if sub_path and sub_path.exists():
-                    sub_url = f"/api/download_sub/{sub_path.name}"
-                    sub_status = "Arabic Subtitle Synced & Ready (.srt)"
-                else:
-                    sub_status = "No external Arabic subtitle found"
+            TASK_STATE[task_id]["progress"] = 70
+            TASK_STATE[task_id]["status"] = "Loading Embedded & External Subtitles (Subdl + Subsource)..."
+
+            sub_options = await sub_engine.build_subtitle_options(
+                imdb_id=media.get("imdb_id", ""),
+                title=media.get("title", ""),
+                release_group=stream.get("release_group", ""),
+                stream_url=direct_url,
+                tracks_info=res.get("tracks_info", []),
+                bundled_subs=res.get("bundled_subs", []),
+                season=int(season) if season else None,
+                episode=int(episode) if episode else None
+            )
 
             TASK_STATE[task_id]["direct_url"] = direct_url
-            TASK_STATE[task_id]["sub_url"] = sub_url
-            TASK_STATE[task_id]["sub_status"] = sub_status
             TASK_STATE[task_id]["filename"] = fname
+            TASK_STATE[task_id]["subtitles"] = sub_options
             TASK_STATE[task_id]["progress"] = 100
-            TASK_STATE[task_id]["status"] = "Direct Link & Subtitle Ready!"
+            TASK_STATE[task_id]["status"] = f"Ready! ({len(sub_options)} subtitles available)"
             TASK_STATE[task_id]["done"] = True
 
         except Exception as e:
@@ -1186,7 +1271,7 @@ async def api_task_status(request: web.Request):
 # 8. Server Startup
 # ==========================================
 async def on_startup(app: web.Application):
-    app["session"] = aiohttp.ClientSession(headers={"User-Agent": "Stremio/4.4.168 (VeloWeb/1.0)"})
+    app["session"] = aiohttp.ClientSession(headers={"User-Agent": "Stremio/4.4.168 (VeloWeb/2.0)"})
     app["catalog"] = CatalogEngine(app["session"])
     app["stremio"] = StremioPrismEngine()
     app["verifier"] = TorBoxVerifier(app["session"])
