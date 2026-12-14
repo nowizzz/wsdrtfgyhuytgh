@@ -48,6 +48,7 @@
 
   .body-row{flex:1 1 auto;display:flex;min-height:0;}
 
+  /* Sidebar */
   .sidebar{
     width:80px;flex:0 0 80px;background:var(--panel);
     border-right:1px solid var(--border-soft);
@@ -69,6 +70,7 @@
   .navbtn.active{background:#ffffff;color:#000000;}
   .spacer{flex:1;}
 
+  /* Main */
   .main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;overflow-y:auto;}
   .view{display:none;}
   .view.active{display:block;}
@@ -91,6 +93,7 @@
   .search{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.06);border:1px solid var(--border-soft);border-radius:999px;padding:9px 16px;flex:1 1 220px;max-width:320px;}
   .search input{background:transparent;border:none;outline:none;color:#f2f2f2;font-size:14px;width:100%;}
 
+  /* Services shelf */
   .services{padding:4px 36px 10px;}
   .services-row{display:flex;gap:14px;overflow-x:auto;padding-bottom:6px;}
   .svc{flex:0 0 148px;height:74px;border-radius:14px;background:rgba(255,255,255,0.04);border:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;transition:all .15s ease;}
@@ -98,6 +101,7 @@
   .svc span{font-weight:800;font-size:15px;color:#ffffff;}
   .svc small{font-size:11px;color:#8a8a8a;}
 
+  /* Hero */
   .hero{
     margin:6px 36px 10px;position:relative;border-radius:20px;overflow:hidden;
     min-height:380px;display:flex;align-items:flex-end;
@@ -121,6 +125,7 @@
   .btn-ghost{display:inline-flex;align-items:center;gap:8px;cursor:pointer;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;transition:all .15s ease;}
   .btn-ghost:hover{background:rgba(255,255,255,0.16);}
 
+  /* Rows & Cards */
   .section{padding:22px 36px 6px;}
   .section-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px;}
   .section-head h2{margin:0;font-size:19px;font-weight:700;color:#fff;}
@@ -146,6 +151,7 @@
   .poster-meta{font-size:12px;color:#8a8a8a;}
   .poster-badge{font-size:10px;font-weight:600;color:#c4c4c4;border:1px solid rgba(255,255,255,0.16);padding:2px 7px;border-radius:4px;}
 
+  /* Search view */
   .search-hero{padding:32px 36px 0;}
   .search-box{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:14px 20px;max-width:640px;}
   .search-box input{background:transparent;border:none;outline:none;color:#f2f2f2;font-size:16px;width:100%;}
@@ -155,6 +161,7 @@
   .chip:hover{background:rgba(255,255,255,0.14);}
   .results-grid{display:grid;grid-template-columns:repeat(auto-fill, minmax(175px, 1fr));gap:18px;}
 
+  /* Generated Links View */
   .dl-header{padding:28px 36px 0;}
   .dl-title{margin:0 0 16px;font-size:24px;font-weight:800;color:#fff;}
   .item-list{padding:0 36px 24px;display:flex;flex-direction:column;gap:10px;}
@@ -164,6 +171,7 @@
   .item-sub{font-size:12px;color:#8a8a8a;margin-top:3px;}
   .item-quality{font-size:11px;font-weight:700;color:#c4c4c4;border:1px solid rgba(255,255,255,0.16);padding:3px 8px;border-radius:5px;}
 
+  /* Settings Cards */
   .settings-wrap{padding:28px 36px;max-width:860px;display:flex;flex-direction:column;gap:18px;}
   .settings-card{
     background:rgba(255,255,255,0.04);border:1px solid var(--border);
@@ -187,6 +195,7 @@
     display:none;
   }
 
+  /* MODAL */
   .modal-backdrop{
     position:fixed;inset:0;z-index:100;background:rgba(0,0,0,0.85);
     backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:24px;
@@ -227,12 +236,12 @@
 
   .modal-footer{padding:14px 26px;border-top:1px solid var(--border);background:#090909;display:flex;flex-direction:column;gap:10px;}
   .action-buttons{display:flex;flex-wrap:wrap;gap:10px;}
-  .btn-season{background:#2563eb;color:#fff;border:none;padding:11px 20px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;}
-  .btn-vlc{background:#ff8800;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .btn-vlc{background:#f97316;color:#fff;border:none;padding:11px 20px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
   .btn-vlc:hover{opacity:0.9;}
+  .btn-season{background:#2563eb;color:#fff;border:none;padding:11px 20px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;}
   .btn-green{background:#10b981;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
   .btn-amber{background:#f59e0b;color:#000;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
-  .status-box{font-size:13px;color:#e5e5e5;background:#141414;padding:12px 14px;border-radius:10px;border:1px solid var(--border);display:none;max-height:190px;overflow-y:auto;}
+  .status-box{font-size:13px;color:#e5e5e5;background:#141414;padding:12px 14px;border-radius:10px;border:1px solid var(--border);display:none;max-height:210px;overflow-y:auto;}
   .status-box.show{display:block;}
 </style>
 </head>
@@ -241,7 +250,7 @@
 
   <div class="titlebar">
     <div class="titlebar-left">
-      <span class="titlebar-brand">Velo Web</span>
+      <span class="titlebar-brand">Velo</span>
     </div>
     <div class="titlebar-right">
       <div class="status-dot-wrap">
@@ -252,6 +261,7 @@
   </div>
 
   <div class="body-row">
+    <!-- Sidebar -->
     <nav class="sidebar" aria-label="Primary">
       <div class="velo-mark" onclick="switchView('home')" title="Velo">V</div>
 
@@ -274,8 +284,10 @@
       </button>
     </nav>
 
+    <!-- Main -->
     <main class="main">
 
+      <!-- HOME VIEW -->
       <section class="view active" id="view-home">
         <header class="topbar">
           <div class="brand">VELO</div>
@@ -313,7 +325,7 @@
             <div class="hero-actions">
               <button class="btn-primary" id="heroPlayBtn">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="#000000"><path d="M8 5v14l11-7-11-7z"/></svg>
-                Get Direct Links
+                Watch on VLC / Download
               </button>
             </div>
           </div>
@@ -341,6 +353,7 @@
         <div style="height:48px;"></div>
       </section>
 
+      <!-- SEARCH VIEW -->
       <section class="view" id="view-search">
         <div class="search-hero">
           <div class="search-box">
@@ -357,16 +370,18 @@
         <div style="height:48px;"></div>
       </section>
 
+      <!-- GENERATED LINKS & VLC HISTORY VIEW -->
       <section class="view" id="view-downloads">
         <div class="dl-header">
-          <h1 class="dl-title">Generated Direct Links & Subtitles</h1>
+          <h1 class="dl-title">Generated Links & VLC Streams</h1>
         </div>
         <div class="item-list" id="activeTasksList">
-          <div style="color:#8a8a8a;font-size:14px;">Select any movie or episode to generate direct download links and synced Arabic subtitles.</div>
+          <div style="color:#8a8a8a;font-size:14px;">Select any movie or episode to open in VLC or download directly.</div>
         </div>
         <div style="height:48px;"></div>
       </section>
 
+      <!-- SETTINGS VIEW -->
       <section class="view" id="view-settings">
         <div class="settings-wrap">
           <h1 style="margin:0;font-size:26px;font-weight:800;">Velo Settings</h1>
@@ -411,7 +426,7 @@
 
           <div style="display:flex;align-items:center;gap:14px;">
             <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
-            <div class="toast-msg" id="settingsToast">✓ Settings saved!</div>
+            <div class="toast-msg" id="settingsToast">✓ Settings saved successfully!</div>
           </div>
         </div>
       </section>
@@ -420,6 +435,9 @@
   </div>
 </div>
 
+<!-- ==========================================
+     INTERACTIVE STREAM & VLC MODAL
+     ========================================== -->
 <div class="modal-backdrop" id="mediaModal">
   <div class="modal">
     <div class="modal-header">
@@ -459,8 +477,10 @@
 
     <div class="modal-footer">
       <div class="action-buttons">
-        <button class="btn-primary" onclick="triggerAction('resolve')">⬇ Generate Direct Download + Arabic Sub</button>
-        <button class="btn-season" id="btnFullSeason" style="display:none;" onclick="triggerAction('full_season')">📦 Generate Full Season Links</button>
+        <button class="btn-vlc" onclick="triggerAction('vlc')">▶ Open in VLC (Auto Arabic Sub)</button>
+        <button class="btn-primary" onclick="triggerAction('download')">⬇ Direct Download + Arabic Sub</button>
+        <button class="btn-season" id="btnFullSeason" style="display:none;" onclick="triggerAction('full_season')">📦 Full Season Links</button>
+        <button class="btn-ghost" onclick="triggerAction('link')">🔗 Copy Direct URL</button>
       </div>
       <div class="status-box" id="statusBox"></div>
     </div>
@@ -776,6 +796,20 @@ function renderStreams() {
   });
 }
 
+function getVlcUrl(directUrl) {
+  if (!directUrl) return '#';
+  return 'vlc://' + directUrl.replace(/^https?:\/\//i, '');
+}
+
+function copyText(txt, btn) {
+  navigator.clipboard.writeText(txt);
+  if (btn) {
+    const old = btn.textContent;
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => { btn.textContent = old; }, 1500);
+  }
+}
+
 async function triggerAction(actionType) {
   const filtered = getFilteredStreams();
   const chosenStream = filtered[SELECTED_STREAM_IDX];
@@ -787,7 +821,7 @@ async function triggerAction(actionType) {
 
   const statusBox = document.getElementById('statusBox');
   statusBox.classList.add('show');
-  statusBox.textContent = 'Resolving direct link via TorBox...';
+  statusBox.textContent = 'Resolving stream via TorBox...';
 
   const res = await fetch('/api/action', {
     method: 'POST',
@@ -804,23 +838,11 @@ async function triggerAction(actionType) {
   const data = await res.json();
   if (data.task_id) {
     ACTIVE_TASKS[data.task_id] = { title: CURRENT_MEDIA.title, status: 'Starting...' };
-    pollTask(data.task_id);
+    pollTask(data.task_id, actionType);
   }
 }
 
-function copyText(txt, btn) {
-  navigator.clipboard.writeText(txt);
-  const old = btn.textContent;
-  btn.textContent = '✓ Copied!';
-  setTimeout(() => { btn.textContent = old; }, 1500);
-}
-
-function getVlcUrl(directUrl) {
-  if (!directUrl) return '#';
-  return 'vlc://' + directUrl.replace(/^https?:\/\//i, '');
-}
-
-function pollTask(taskId) {
+function pollTask(taskId, actionType) {
   const statusBox = document.getElementById('statusBox');
   const timer = setInterval(async () => {
     const r = await fetch(`/api/task/${taskId}`);
@@ -837,10 +859,12 @@ function pollTask(taskId) {
     if (st.done && st.items && st.items.length > 0) {
       let html = `<div style="font-weight:700;margin-bottom:8px;color:#4ade80;">${st.status}</div>`;
       st.items.forEach(it => {
+        const m3uLink = `/api/vlc_playlist?url=${encodeURIComponent(it.direct_url)}&title=${encodeURIComponent(it.label)}`;
         html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08);">
           <span style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.label}</span>
           <div style="display:flex;gap:6px;flex:0 0 auto;">
-            <a class="btn-vlc" href="${getVlcUrl(it.direct_url)}" style="padding:5px 10px;font-size:11px;">▶ VLC</a>
+            <a class="btn-vlc" href="${getVlcUrl(it.direct_url)}" style="padding:5px 10px;font-size:11px;">▶ Open in VLC</a>
+            <a class="btn-sm" href="${m3uLink}" style="padding:5px 8px;font-size:11px;" title="Download .m3u for VLC">.m3u</a>
             <a class="btn-green" href="${it.direct_url}" target="_blank" style="padding:5px 10px;font-size:11px;">⬇ Video</a>
             ${it.sub_url ? `<a class="btn-amber" href="${it.sub_url}" download style="padding:5px 10px;font-size:11px;">🇸🇦 SRT</a>` : ''}
           </div>
@@ -852,6 +876,15 @@ function pollTask(taskId) {
     }
 
     if (st.done && st.direct_url) {
+      const vlcProtoUrl = getVlcUrl(st.direct_url);
+      const m3uLink = `/api/vlc_playlist?url=${encodeURIComponent(st.direct_url)}&title=${encodeURIComponent(st.filename || 'Velo Stream')}`;
+
+      if (actionType === 'vlc') {
+        window.location.href = vlcProtoUrl;
+      } else if (actionType === 'link') {
+        navigator.clipboard.writeText(st.direct_url);
+      }
+
       statusBox.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
           <div>
@@ -859,9 +892,10 @@ function pollTask(taskId) {
             <div style="font-size:12px;color:#a3a3a3;">${st.sub_status || ''}</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <a class="btn-vlc" href="${getVlcUrl(st.direct_url)}">▶ Open in VLC</a>
+            <a class="btn-vlc" href="${vlcProtoUrl}" style="padding:9px 16px;">▶ Open in VLC</a>
+            <a class="btn-sm" href="${m3uLink}" style="display:inline-flex;align-items:center;">📺 VLC (.m3u)</a>
             <a class="btn-green" href="${st.direct_url}" target="_blank">⬇ Direct Download</a>
-            ${st.sub_url ? `<a class="btn-amber" href="${st.sub_url}" download>🇸🇦 Download Arabic SRT</a>` : ''}
+            ${st.sub_url ? `<a class="btn-amber" href="${st.sub_url}" download>🇸🇦 Arabic SRT</a>` : ''}
             <button class="btn-sm" onclick="copyText('${st.direct_url}', this)">📋 Copy Link</button>
           </div>
         </div>
@@ -889,8 +923,8 @@ function renderActiveTasks() {
         <div class="item-title">${t.title} ${t.filename ? '— ' + t.filename : ''}</div>
         <div class="item-sub">${t.status}</div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        ${t.direct_url ? `<a class="btn-vlc" href="${getVlcUrl(t.direct_url)}">▶ VLC</a>` : ''}
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        ${t.direct_url ? `<a class="btn-vlc" href="${getVlcUrl(t.direct_url)}" style="padding:8px 14px;">▶ Open in VLC</a>` : ''}
         ${t.direct_url ? `<a class="btn-green" href="${t.direct_url}" target="_blank">⬇ Video</a>` : ''}
         ${t.sub_url ? `<a class="btn-amber" href="${t.sub_url}" download>🇸🇦 SRT</a>` : ''}
         <span class="item-quality">${t.done ? 'READY' : (t.progress || 0) + '%'}</span>
