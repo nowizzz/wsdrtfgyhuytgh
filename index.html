@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Velo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#000000;
+    --panel:#0a0a0a;
+    --text:#f2f2f2;
+    --muted:#8a8a8a;
+    --border:rgba(255,255,255,0.1);
+    --border-soft:rgba(255,255,255,0.08);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;}
+  body{
+    font-family:'Outfit', system-ui, -apple-system, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+  }
+  a{color:inherit;text-decoration:none;}
+  button, input, select{font-family:inherit;}
+
+  ::-webkit-scrollbar{height:8px;width:8px;}
+  ::-webkit-scrollbar-thumb{background:#2a2a2a;border-radius:8px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  .row-scroll, .services-row, .top10-row, .chip-row{scrollbar-width:none;-ms-overflow-style:none;}
+  .row-scroll::-webkit-scrollbar, .services-row::-webkit-scrollbar, .top10-row::-webkit-scrollbar, .chip-row::-webkit-scrollbar{display:none;}
+
+  .app{width:100%;height:100vh;display:flex;flex-direction:column;}
+
+  .titlebar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:10px 24px;border-bottom:1px solid var(--border-soft);background:var(--panel);
+    flex:0 0 auto;
+  }
+  .titlebar-left{display:flex;align-items:center;gap:10px;}
+  .titlebar-brand{font-weight:800;font-size:15px;letter-spacing:0.04em;color:#ffffff;}
+  .titlebar-right{display:flex;align-items:center;gap:16px;}
+  .status-dot-wrap{display:flex;align-items:center;gap:6px;}
+  .status-dot{width:7px;height:7px;border-radius:999px;background:#3ddc84;}
+  .status-text{font-size:12px;color:#a3a3a3;}
+
+  .body-row{flex:1 1 auto;display:flex;min-height:0;}
+
+  .sidebar{
+    width:80px;flex:0 0 80px;background:var(--panel);
+    border-right:1px solid var(--border-soft);
+    display:flex;flex-direction:column;align-items:center;
+    padding:22px 0;gap:26px;
+  }
+  .velo-mark{
+    width:38px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);
+    background:rgba(255,255,255,0.06);color:#ffffff;font-weight:900;font-size:18px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;
+  }
+  .nav-group{display:flex;flex-direction:column;gap:6px;align-items:center;margin-top:10px;}
+  .navbtn{
+    width:46px;height:46px;border-radius:12px;border:none;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    background:transparent;color:#8a8a8a;transition:all .15s ease;
+  }
+  .navbtn:hover{color:#ffffff;background:rgba(255,255,255,0.08);}
+  .navbtn.active{background:#ffffff;color:#000000;}
+  .spacer{flex:1;}
+
+  .main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;overflow-y:auto;}
+  .view{display:none;}
+  .view.active{display:block;}
+
+  .topbar{
+    position:sticky;top:0;z-index:10;
+    display:flex;align-items:center;gap:18px;
+    padding:18px 36px;
+    background:linear-gradient(#000000f5, #000000d9 75%, transparent);
+    flex-wrap:wrap;
+  }
+  .brand{font-weight:900;font-size:22px;letter-spacing:-0.02em;color:#fff;cursor:pointer;}
+
+  .tabs{display:flex;gap:4px;background:rgba(255,255,255,0.06);padding:4px;border-radius:999px;border:1px solid var(--border-soft);}
+  .tab, .pill{border:none;cursor:pointer;padding:8px 20px;border-radius:999px;font-size:13px;font-weight:600;background:transparent;color:#a3a3a3;transition:all .15s ease;}
+  .tab.active, .pill.active{background:#ffffff;color:#000000;}
+
+  .topbar-fill{flex:1 1 100px;}
+
+  .search{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.06);border:1px solid var(--border-soft);border-radius:999px;padding:9px 16px;flex:1 1 220px;max-width:320px;}
+  .search input{background:transparent;border:none;outline:none;color:#f2f2f2;font-size:14px;width:100%;}
+
+  .services{padding:4px 36px 10px;}
+  .services-row{display:flex;gap:14px;overflow-x:auto;padding-bottom:6px;}
+  .svc{flex:0 0 148px;height:74px;border-radius:14px;background:rgba(255,255,255,0.04);border:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;transition:all .15s ease;}
+  .svc:hover{background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.3);}
+  .svc span{font-weight:800;font-size:15px;color:#ffffff;}
+  .svc small{font-size:11px;color:#8a8a8a;}
+
+  .hero{
+    margin:6px 36px 10px;position:relative;border-radius:20px;overflow:hidden;
+    min-height:380px;display:flex;align-items:flex-end;
+    background-color:#121212;background-size:cover;background-position:center;
+    border:1px solid var(--border-soft);
+  }
+  .hero::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(90deg, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.5) 55%, rgba(0,0,0,0.15) 100%),
+               linear-gradient(0deg, rgba(0,0,0,0.85) 0%, transparent 55%);
+  }
+  .hero-content{position:relative;z-index:2;padding:42px;max-width:620px;display:flex;flex-direction:column;gap:14px;}
+  .hero-badges{display:flex;align-items:center;gap:10px;}
+  .badge-pill{background:rgba(255,255,255,0.14);color:#ffffff;font-size:11px;font-weight:700;letter-spacing:0.1em;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);}
+  .hero-meta{color:#c4c4c4;font-size:13px;}
+  .hero h1{margin:0;font-size:44px;line-height:1.06;font-weight:800;color:#fff;letter-spacing:-0.02em;}
+  .hero p{margin:0;font-size:15px;line-height:1.6;color:#d4d4d4;max-width:520px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+  .hero-actions{display:flex;gap:12px;margin-top:6px;}
+  .btn-primary{display:inline-flex;align-items:center;gap:8px;border:none;cursor:pointer;background:#ffffff;color:#000000;font-weight:700;font-size:14px;padding:12px 24px;border-radius:10px;transition:all .15s ease;}
+  .btn-primary:hover{opacity:0.86;transform:translateY(-1px);}
+  .btn-ghost{display:inline-flex;align-items:center;gap:8px;cursor:pointer;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;transition:all .15s ease;}
+  .btn-ghost:hover{background:rgba(255,255,255,0.16);}
+
+  .section{padding:22px 36px 6px;}
+  .section-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px;}
+  .section-head h2{margin:0;font-size:19px;font-weight:700;color:#fff;}
+  .row-scroll{display:flex;gap:16px;overflow-x:auto;padding-bottom:8px;}
+
+  .top10-row{display:flex;gap:6px;overflow-x:auto;padding:10px 8px 12px 0;}
+  .top10-item{flex:0 0 auto;display:flex;align-items:flex-end;}
+  .top10-rank{font-size:100px;font-weight:900;line-height:1;color:transparent;-webkit-text-stroke:2px rgba(255,255,255,0.5);margin-right:-28px;position:relative;z-index:0;user-select:none;}
+  .top10-card{flex:0 0 150px;position:relative;z-index:1;cursor:pointer;transition:transform .18s ease;}
+  .top10-card:hover{transform:translateY(-6px);}
+  .top10-poster{height:212px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background-size:cover;background-position:center;background-color:#1a1a1a;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:10px;}
+  .top10-poster::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,0.85),transparent 55%);}
+  .top10-title{position:relative;z-index:1;font-size:12px;font-weight:700;color:#fff;}
+  .top10-sub{padding-top:7px;font-size:11px;color:#8a8a8a;}
+
+  .poster-card{flex:0 0 182px;cursor:pointer;transition:transform .18s ease;}
+  .poster-card:hover{transform:translateY(-6px);}
+  .poster{height:256px;border-radius:12px;border:1px solid var(--border);background-size:cover;background-position:center;background-color:#1a1a1a;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:12px;}
+  .poster::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,0.85),transparent 45%);}
+  .rating-chip{position:relative;z-index:1;background:rgba(0,0,0,0.65);color:#ffffff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);align-self:flex-end;}
+  .poster-title{position:relative;z-index:1;font-size:13px;font-weight:700;color:#fff;}
+  .poster-footer{display:flex;align-items:center;justify-content:space-between;padding-top:9px;}
+  .poster-meta{font-size:12px;color:#8a8a8a;}
+  .poster-badge{font-size:10px;font-weight:600;color:#c4c4c4;border:1px solid rgba(255,255,255,0.16);padding:2px 7px;border-radius:4px;}
+
+  .search-hero{padding:32px 36px 0;}
+  .search-box{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:14px 20px;max-width:640px;}
+  .search-box input{background:transparent;border:none;outline:none;color:#f2f2f2;font-size:16px;width:100%;}
+  .trending-label{margin-top:20px;margin-bottom:8px;font-size:12px;font-weight:700;letter-spacing:0.05em;color:#8a8a8a;}
+  .chip-row{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px;}
+  .chip{flex:0 0 auto;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);color:#e6e6e6;font-size:13px;font-weight:600;padding:8px 16px;border-radius:999px;cursor:pointer;}
+  .chip:hover{background:rgba(255,255,255,0.14);}
+  .results-grid{display:grid;grid-template-columns:repeat(auto-fill, minmax(175px, 1fr));gap:18px;}
+
+  .dl-header{padding:28px 36px 0;}
+  .dl-title{margin:0 0 16px;font-size:24px;font-weight:800;color:#fff;}
+  .item-list{padding:0 36px 24px;display:flex;flex-direction:column;gap:10px;}
+  .item-row{display:flex;align-items:center;gap:16px;padding:14px 18px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.03);flex-wrap:wrap;}
+  .item-info{flex:1;min-width:200px;}
+  .item-title{font-size:14px;font-weight:700;color:#fff;}
+  .item-sub{font-size:12px;color:#8a8a8a;margin-top:3px;}
+  .item-quality{font-size:11px;font-weight:700;color:#c4c4c4;border:1px solid rgba(255,255,255,0.16);padding:3px 8px;border-radius:5px;}
+
+  .settings-wrap{padding:28px 36px;max-width:860px;display:flex;flex-direction:column;gap:18px;}
+  .settings-card{
+    background:rgba(255,255,255,0.04);border:1px solid var(--border);
+    border-radius:16px;padding:22px 24px;display:flex;flex-direction:column;gap:14px;
+  }
+  .settings-card h3{margin:0;font-size:17px;font-weight:700;color:#fff;}
+  .settings-card p{margin:0;font-size:13px;color:#8a8a8a;}
+  .s-field{display:flex;flex-direction:column;gap:7px;}
+  .s-field label{font-size:12px;font-weight:700;color:#c4c4c4;letter-spacing:0.03em;}
+  .s-input-row{display:flex;gap:8px;}
+  .s-input{
+    flex:1;background:#090909;border:1px solid rgba(255,255,255,0.18);color:#fff;
+    padding:11px 14px;border-radius:10px;font-size:13px;font-family:monospace;outline:none;
+  }
+  .s-input:focus{border-color:#ffffff;}
+  .btn-sm{background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.18);color:#fff;padding:8px 14px;border-radius:9px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .btn-sm:hover{background:#fff;color:#000;}
+  .toast-msg{
+    padding:12px 16px;border-radius:10px;font-size:13px;font-weight:600;
+    background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.4);color:#4ade80;
+    display:none;
+  }
+
+  .modal-backdrop{
+    position:fixed;inset:0;z-index:100;background:rgba(0,0,0,0.85);
+    backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:24px;
+  }
+  .modal-backdrop.open{display:flex;}
+  .modal{
+    width:100%;max-width:960px;max-height:90vh;background:#0c0c0c;
+    border:1px solid rgba(255,255,255,0.16);border-radius:20px;
+    display:flex;flex-direction:column;overflow:hidden;box-shadow:0 25px 70px rgba(0,0,0,0.9);
+  }
+  .modal-header{display:flex;gap:18px;padding:20px 26px;border-bottom:1px solid var(--border);background:#121212;position:relative;}
+  .modal-poster{width:82px;height:118px;border-radius:10px;object-fit:cover;background:#1e1e1e;flex:0 0 82px;}
+  .modal-info{flex:1;min-width:0;}
+  .modal-info h2{margin:0 0 6px;font-size:21px;font-weight:800;}
+  .modal-info p{margin:0;font-size:13px;color:#b0b0b0;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .close-btn{position:absolute;top:16px;right:16px;width:34px;height:34px;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,0.06);color:#fff;cursor:pointer;font-size:16px;}
+  .close-btn:hover{background:#fff;color:#000;}
+
+  .modal-body{padding:18px 26px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;}
+  .controls-grid{display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;background:#131313;padding:14px;border-radius:14px;border:1px solid var(--border);}
+  .field{display:flex;flex-direction:column;gap:6px;}
+  .field label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#8a8a8a;}
+  .field select{background:#090909;border:1px solid rgba(255,255,255,0.16);color:#fff;padding:9px 12px;border-radius:9px;font-size:13px;outline:none;}
+
+  .filter-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;}
+  .pill-group{display:flex;flex-wrap:wrap;gap:6px;}
+
+  .streams-list{display:flex;flex-direction:column;gap:10px;max-height:260px;overflow-y:auto;padding-right:4px;}
+  .stream-card{padding:12px 16px;border-radius:12px;background:#131313;border:1px solid rgba(255,255,255,0.09);cursor:pointer;display:flex;flex-direction:column;gap:6px;}
+  .stream-card:hover{border-color:rgba(255,255,255,0.35);background:#181818;}
+  .stream-card.selected{border-color:#ffffff;background:#1e1e1e;box-shadow:0 0 0 1px #ffffff;}
+  .stream-title{font-size:14px;font-weight:700;color:#fff;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;}
+  .tag-addon{background:rgba(59,130,246,0.18);color:#60a5fa;border:1px solid rgba(59,130,246,0.35);}
+  .tag-cached{background:rgba(34,197,94,0.18);color:#4ade80;border:1px solid rgba(34,197,94,0.35);}
+  .tag-ar{background:rgba(234,179,8,0.18);color:#facc15;border:1px solid rgba(234,179,8,0.35);}
+  .stream-desc{font-size:12px;color:#b5b5b5;white-space:pre-line;line-height:1.45;}
+
+  .modal-footer{padding:14px 26px;border-top:1px solid var(--border);background:#090909;display:flex;flex-direction:column;gap:10px;}
+  .action-buttons{display:flex;flex-wrap:wrap;gap:10px;}
+  .btn-season{background:#2563eb;color:#fff;border:none;padding:11px 20px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;}
+  .btn-green{background:#10b981;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .btn-amber{background:#f59e0b;color:#000;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .status-box{font-size:13px;color:#e5e5e5;background:#141414;padding:12px 14px;border-radius:10px;border:1px solid var(--border);display:none;max-height:190px;overflow-y:auto;}
+  .status-box.show{display:block;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="titlebar">
+    <div class="titlebar-left">
+      <span class="titlebar-brand">Velo Web</span>
+    </div>
+    <div class="titlebar-right">
+      <div class="status-dot-wrap">
+        <span class="status-dot"></span>
+        <span class="status-text">Online · TorBox Cloud API</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="body-row">
+    <nav class="sidebar" aria-label="Primary">
+      <div class="velo-mark" onclick="switchView('home')" title="Velo">V</div>
+
+      <div class="nav-group" id="navGroup">
+        <button class="navbtn active" data-view="home" title="Home">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/></svg>
+        </button>
+        <button class="navbtn" data-view="search" title="Search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        </button>
+        <button class="navbtn" data-view="downloads" title="Generated Links">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+        </button>
+      </div>
+
+      <div class="spacer"></div>
+
+      <button class="navbtn" data-view="settings" id="settingsNavBtn" title="API Settings">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </nav>
+
+    <main class="main">
+
+      <section class="view active" id="view-home">
+        <header class="topbar">
+          <div class="brand">VELO</div>
+          <div class="tabs" id="tabGroup">
+            <button class="tab active" data-tab="all">All</button>
+            <button class="tab" data-tab="movies">Movies</button>
+            <button class="tab" data-tab="series">Series</button>
+          </div>
+          <div class="topbar-fill"></div>
+          <div class="search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9a9a9a" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="text" id="topSearchInput" placeholder="Search movies and series...">
+          </div>
+        </header>
+
+        <section class="services">
+          <div class="services-row">
+            <div class="svc"><span>AIOSTREAMS</span><small>Prism Formatter</small></div>
+            <div class="svc"><span>TORRENTIO</span><small>TorBox Cached</small></div>
+            <div class="svc"><span>COMET</span><small>ElfHosted</small></div>
+            <div class="svc"><span>MEDIAFUSION</span><small>Multi-Source</small></div>
+            <div class="svc"><span>STREAMTHRU</span><small>Torz Engine</small></div>
+            <div class="svc"><span>SUBDL + SYNC</span><small>Arabic Auto-Sync</small></div>
+          </div>
+        </section>
+
+        <section class="hero" id="heroBanner">
+          <div class="hero-content">
+            <div class="hero-badges">
+              <span class="badge-pill" id="heroBadge">FEATURED</span>
+              <span class="hero-meta" id="heroMeta">Loading...</span>
+            </div>
+            <h1 id="heroTitle">Velo</h1>
+            <p id="heroOverview">Loading trending movies and series from TMDB...</p>
+            <div class="hero-actions">
+              <button class="btn-primary" id="heroPlayBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="#000000"><path d="M8 5v14l11-7-11-7z"/></svg>
+                Get Direct Links
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="secTopMovies">
+          <div class="section-head"><h2>Top 10 Movies Today</h2></div>
+          <div class="top10-row" id="top10Movies"></div>
+        </section>
+
+        <section class="section" id="secTopSeries">
+          <div class="section-head"><h2>Top 10 Series Today</h2></div>
+          <div class="top10-row" id="top10Series"></div>
+        </section>
+
+        <section class="section" id="secPopMovies">
+          <div class="section-head"><h2>Popular Movies</h2></div>
+          <div class="row-scroll" id="popularMovies"></div>
+        </section>
+
+        <section class="section" id="secPopSeries">
+          <div class="section-head"><h2>Popular Series</h2></div>
+          <div class="row-scroll" id="popularSeries"></div>
+        </section>
+        <div style="height:48px;"></div>
+      </section>
+
+      <section class="view" id="view-search">
+        <div class="search-hero">
+          <div class="search-box">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9a9a9a" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="text" id="mainSearchInput" placeholder="Search for movies, series...">
+          </div>
+          <div class="trending-label">TRENDING SEARCHES</div>
+          <div class="chip-row" id="trendingChips"></div>
+        </div>
+        <div class="section">
+          <div class="section-head"><h2 id="searchResultsTitle">Suggested For You</h2></div>
+          <div class="results-grid" id="searchResults"></div>
+        </div>
+        <div style="height:48px;"></div>
+      </section>
+
+      <section class="view" id="view-downloads">
+        <div class="dl-header">
+          <h1 class="dl-title">Generated Direct Links & Subtitles</h1>
+        </div>
+        <div class="item-list" id="activeTasksList">
+          <div style="color:#8a8a8a;font-size:14px;">Select any movie or episode to generate direct download links and synced Arabic subtitles.</div>
+        </div>
+        <div style="height:48px;"></div>
+      </section>
+
+      <section class="view" id="view-settings">
+        <div class="settings-wrap">
+          <h1 style="margin:0;font-size:26px;font-weight:800;">Velo Settings</h1>
+
+          <div class="settings-card">
+            <h3>TorBox Debrid Configuration</h3>
+            <p>Enter your personal TorBox API Key below.</p>
+
+            <div class="s-field">
+              <label>TorBox API Key</label>
+              <div class="s-input-row">
+                <input type="password" class="s-input" id="setTorboxKey" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+                <button class="btn-sm" onclick="toggleSecret('setTorboxKey', this)">Show</button>
+              </div>
+            </div>
+
+            <div class="s-field">
+              <label>AIOStreams Manifest URL (Prism)</label>
+              <input type="text" class="s-input" id="setAiostreamsUrl" placeholder="https://.../manifest.json">
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <h3>Metadata & Subtitles API Keys</h3>
+            <p>Customize TMDB, Subdl, and Subsource API credentials.</p>
+
+            <div class="s-field">
+              <label>TMDB API Key</label>
+              <input type="text" class="s-input" id="setTmdbKey">
+            </div>
+
+            <div class="s-field">
+              <label>Subdl API Key</label>
+              <input type="text" class="s-input" id="setSubdlKey">
+            </div>
+
+            <div class="s-field">
+              <label>Subsource API Key</label>
+              <input type="text" class="s-input" id="setSubsourceKey">
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:14px;">
+            <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
+            <div class="toast-msg" id="settingsToast">✓ Settings saved!</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="mediaModal">
+  <div class="modal">
+    <div class="modal-header">
+      <img class="modal-poster" id="modalPoster" src="" alt="">
+      <div class="modal-info">
+        <h2 id="modalTitle">Title</h2>
+        <div style="font-size:12px;color:#8a8a8a;margin-bottom:6px;" id="modalMeta"></div>
+        <p id="modalOverview"></p>
+      </div>
+      <button class="close-btn" onclick="closeModal()">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="controls-grid" id="seriesControls" style="display:none;">
+        <div class="field" id="seasonField">
+          <label>Season</label>
+          <select id="seasonSelect" onchange="onSeasonChange()"></select>
+        </div>
+        <div class="field" id="episodeField">
+          <label>Episode</label>
+          <select id="episodeSelect" onchange="fetchStreamsForCurrent()"></select>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="pill-group" id="addonPills"></div>
+        <div class="pill-group" id="qualityPills">
+          <button class="pill active" onclick="setQualityFilter('ALL', this)">All Qualities</button>
+          <button class="pill" onclick="setQualityFilter('4K', this)">4K</button>
+          <button class="pill" onclick="setQualityFilter('1080p', this)">1080p</button>
+          <button class="pill" onclick="setQualityFilter('ARABIC', this)">🇸🇦 Arabic Subbed</button>
+        </div>
+      </div>
+
+      <div class="streams-list" id="streamsList"></div>
+    </div>
+
+    <div class="modal-footer">
+      <div class="action-buttons">
+        <button class="btn-primary" onclick="triggerAction('resolve')">⬇ Generate Direct Download + Arabic Sub</button>
+        <button class="btn-season" id="btnFullSeason" style="display:none;" onclick="triggerAction('full_season')">📦 Generate Full Season Links</button>
+      </div>
+      <div class="status-box" id="statusBox"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let HOME_DATA = null;
+let CURRENT_MEDIA = null;
+let SEASONS_MAP = {};
+let ALL_STREAMS = [];
+let SELECTED_STREAM_IDX = 0;
+let ACTIVE_ADDON = 'ALL';
+let ACTIVE_QUALITY = 'ALL';
+let ACTIVE_TASKS = {};
+
+function switchView(viewName) {
+  document.querySelectorAll('.navbtn').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + viewName));
+  if (viewName === 'settings') loadSettings();
+}
+
+document.getElementById('navGroup').addEventListener('click', (e) => {
+  const btn = e.target.closest('.navbtn');
+  if (btn) switchView(btn.dataset.view);
+});
+document.getElementById('settingsNavBtn').addEventListener('click', () => switchView('settings'));
+
+function toggleSecret(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (inp.type === 'password') {
+    inp.type = 'text';
+    btn.textContent = 'Hide';
+  } else {
+    inp.type = 'password';
+    btn.textContent = 'Show';
+  }
+}
+
+async function loadSettings() {
+  const r = await fetch('/api/settings');
+  const s = await r.json();
+  document.getElementById('setTorboxKey').value = s.TORBOX_API_KEY || '';
+  document.getElementById('setAiostreamsUrl').value = s.AIOSTREAMS_MANIFEST_URL || '';
+  document.getElementById('setTmdbKey').value = s.TMDB_API_KEY || '';
+  document.getElementById('setSubdlKey').value = s.SUBDL_API_KEY || '';
+  document.getElementById('setSubsourceKey').value = s.SUBSOURCE_API_KEY || '';
+}
+
+async function saveSettings() {
+  const payload = {
+    TORBOX_API_KEY: document.getElementById('setTorboxKey').value,
+    AIOSTREAMS_MANIFEST_URL: document.getElementById('setAiostreamsUrl').value,
+    TMDB_API_KEY: document.getElementById('setTmdbKey').value,
+    SUBDL_API_KEY: document.getElementById('setSubdlKey').value,
+    SUBSOURCE_API_KEY: document.getElementById('setSubsourceKey').value
+  };
+  const r = await fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await r.json();
+  if (data.ok) {
+    const toast = document.getElementById('settingsToast');
+    toast.style.display = 'block';
+    setTimeout(() => { toast.style.display = 'none'; }, 3000);
+  }
+}
+
+async function init() {
+  await loadSettings();
+  const res = await fetch('/api/home');
+  HOME_DATA = await res.json();
+
+  if (HOME_DATA.hero) {
+    const h = HOME_DATA.hero;
+    document.getElementById('heroBanner').style.backgroundImage = `url('${h.backdrop || h.poster}')`;
+    document.getElementById('heroBadge').textContent = h.type === 'series' ? 'TRENDING SERIES' : 'TRENDING MOVIE';
+    document.getElementById('heroMeta').textContent = `${h.year} · ★ ${h.rating}`;
+    document.getElementById('heroTitle').textContent = h.title;
+    document.getElementById('heroOverview').textContent = h.overview;
+    document.getElementById('heroPlayBtn').onclick = () => openMediaModal(h);
+  }
+
+  renderTop10('top10Movies', HOME_DATA.top10_movies || []);
+  renderTop10('top10Series', HOME_DATA.top10_series || []);
+  renderPosterRow('popularMovies', HOME_DATA.popular_movies || []);
+  renderPosterRow('popularSeries', HOME_DATA.popular_series || []);
+
+  const suggested = [...(HOME_DATA.top10_movies || []).slice(0, 6), ...(HOME_DATA.top10_series || []).slice(0, 6)];
+  renderPosterRow('searchResults', suggested);
+  const chipRow = document.getElementById('trendingChips');
+  chipRow.innerHTML = '';
+  suggested.slice(0, 7).forEach(item => {
+    const c = document.createElement('button');
+    c.className = 'chip';
+    c.textContent = item.title;
+    c.onclick = () => {
+      document.getElementById('mainSearchInput').value = item.title;
+      runSearch(item.title);
+    };
+    chipRow.appendChild(c);
+  });
+}
+
+function renderTop10(elId, items) {
+  const row = document.getElementById(elId);
+  row.innerHTML = '';
+  items.forEach((item, i) => {
+    const div = document.createElement('div');
+    div.className = 'top10-item';
+    div.innerHTML = `
+      <span class="top10-rank">${String(i + 1).padStart(2, '0')}</span>
+      <div class="top10-card">
+        <div class="top10-poster" style="background-image:url('${item.poster}')">
+          <div class="top10-title">${item.title}</div>
+        </div>
+        <div class="top10-sub">#${i + 1} · ★ ${item.rating}</div>
+      </div>`;
+    div.onclick = () => openMediaModal(item);
+    row.appendChild(div);
+  });
+}
+
+function renderPosterRow(elId, items) {
+  const row = document.getElementById(elId);
+  row.innerHTML = '';
+  items.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = 'poster-card';
+    card.innerHTML = `
+      <div class="poster" style="background-image:url('${item.poster}')">
+        <span class="rating-chip">★ ${item.rating}</span>
+        <div class="poster-title">${item.title}</div>
+      </div>
+      <div class="poster-footer">
+        <span class="poster-meta">${item.year}</span>
+        <span class="poster-badge">${item.type === 'series' ? 'Series' : 'Movie'}</span>
+      </div>`;
+    card.onclick = () => openMediaModal(item);
+    row.appendChild(card);
+  });
+}
+
+let searchTimer = null;
+async function runSearch(q) {
+  if (!q.trim()) return;
+  switchView('search');
+  document.getElementById('mainSearchInput').value = q;
+  document.getElementById('searchResultsTitle').textContent = `Searching "${q}"...`;
+  const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+  const data = await r.json();
+  document.getElementById('searchResultsTitle').textContent = `Results for "${q}"`;
+  renderPosterRow('searchResults', data.results || []);
+}
+
+document.getElementById('topSearchInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') runSearch(e.target.value);
+});
+document.getElementById('mainSearchInput').addEventListener('input', (e) => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if (q) searchTimer = setTimeout(() => runSearch(q), 350);
+});
+
+document.getElementById('tabGroup').addEventListener('click', (e) => {
+  const btn = e.target.closest('.tab');
+  if (!btn) return;
+  document.querySelectorAll('#tabGroup .tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const tab = btn.dataset.tab;
+  document.getElementById('secTopMovies').style.display = (tab === 'all' || tab === 'movies') ? 'block' : 'none';
+  document.getElementById('secPopMovies').style.display = (tab === 'all' || tab === 'movies') ? 'block' : 'none';
+  document.getElementById('secTopSeries').style.display = (tab === 'all' || tab === 'series') ? 'block' : 'none';
+  document.getElementById('secPopSeries').style.display = (tab === 'all' || tab === 'series') ? 'block' : 'none';
+});
+
+async function openMediaModal(item) {
+  CURRENT_MEDIA = { ...item };
+  SEASONS_MAP = {};
+  ALL_STREAMS = [];
+  ACTIVE_ADDON = 'ALL';
+  ACTIVE_QUALITY = 'ALL';
+
+  document.getElementById('modalPoster').src = item.poster || '';
+  document.getElementById('modalTitle').textContent = `${item.title} (${item.year})`;
+  document.getElementById('modalMeta').textContent = `${item.type.toUpperCase()} · ★ ${item.rating}`;
+  document.getElementById('modalOverview').textContent = item.overview || '';
+  document.getElementById('statusBox').classList.remove('show');
+  document.getElementById('mediaModal').classList.add('open');
+
+  const isSeries = item.type === 'series';
+  document.getElementById('seriesControls').style.display = isSeries ? 'grid' : 'none';
+  document.getElementById('btnFullSeason').style.display = isSeries ? 'inline-flex' : 'none';
+
+  document.getElementById('streamsList').innerHTML = '<div style="color:#8a8a8a;padding:20px;text-align:center;">Fetching IMDb ID & Seasons...</div>';
+
+  const detRes = await fetch(`/api/details?type=${item.type}&tmdb_id=${item.tmdb_id || ''}&imdb_id=${item.imdb_id || ''}`);
+  const det = await detRes.json();
+  CURRENT_MEDIA.imdb_id = det.imdb_id || item.imdb_id;
+  SEASONS_MAP = det.seasons || {};
+
+  if (isSeries) {
+    const sSel = document.getElementById('seasonSelect');
+    sSel.innerHTML = '';
+    if (Object.keys(SEASONS_MAP).length === 0) {
+      SEASONS_MAP['1'] = [{ episode: 1, name: 'Episode 1' }];
+    }
+    Object.keys(SEASONS_MAP).forEach(sNum => {
+      const opt = document.createElement('option');
+      opt.value = sNum;
+      opt.textContent = `Season ${String(sNum).padStart(2, '0')} (${SEASONS_MAP[sNum].length} Episodes)`;
+      sSel.appendChild(opt);
+    });
+    populateEpisodes(sSel.value);
+  }
+  await fetchStreamsForCurrent();
+}
+
+function populateEpisodes(seasonNum) {
+  const eSel = document.getElementById('episodeSelect');
+  eSel.innerHTML = '';
+  (SEASONS_MAP[seasonNum] || []).forEach(ep => {
+    const opt = document.createElement('option');
+    opt.value = ep.episode;
+    opt.textContent = `E${String(ep.episode).padStart(2, '0')} — ${ep.name}`;
+    eSel.appendChild(opt);
+  });
+}
+
+function onSeasonChange() {
+  populateEpisodes(document.getElementById('seasonSelect').value);
+  fetchStreamsForCurrent();
+}
+
+async function fetchStreamsForCurrent() {
+  if (!CURRENT_MEDIA || !CURRENT_MEDIA.imdb_id) return;
+  let stremioId = CURRENT_MEDIA.imdb_id;
+  if (CURRENT_MEDIA.type === 'series') {
+    stremioId = `${CURRENT_MEDIA.imdb_id}:${document.getElementById('seasonSelect').value || '1'}:${document.getElementById('episodeSelect').value || '1'}`;
+  }
+  document.getElementById('streamsList').innerHTML = '<div style="color:#8a8a8a;padding:20px;text-align:center;">Querying AIOStreams (Prism), Torrentio, Comet, MediaFusion & TorBox...</div>';
+  const res = await fetch(`/api/streams?type=${CURRENT_MEDIA.type}&stremio_id=${encodeURIComponent(stremioId)}`);
+  const data = await res.json();
+  ALL_STREAMS = data.streams || [];
+  SELECTED_STREAM_IDX = 0;
+  buildAddonPills();
+  renderStreams();
+}
+
+function buildAddonPills() {
+  const counts = {};
+  ALL_STREAMS.forEach(s => { counts[s.addon] = (counts[s.addon] || 0) + 1; });
+  const container = document.getElementById('addonPills');
+  container.innerHTML = '';
+
+  const allBtn = document.createElement('button');
+  allBtn.className = 'pill' + (ACTIVE_ADDON === 'ALL' ? ' active' : '');
+  allBtn.textContent = `All (${ALL_STREAMS.length})`;
+  allBtn.onclick = () => { ACTIVE_ADDON = 'ALL'; buildAddonPills(); renderStreams(); };
+  container.appendChild(allBtn);
+
+  Object.keys(counts).forEach(addon => {
+    const btn = document.createElement('button');
+    btn.className = 'pill' + (ACTIVE_ADDON === addon ? ' active' : '');
+    btn.textContent = `${addon} (${counts[addon]})`;
+    btn.onclick = () => { ACTIVE_ADDON = addon; buildAddonPills(); renderStreams(); };
+    container.appendChild(btn);
+  });
+}
+
+function setQualityFilter(q, btn) {
+  ACTIVE_QUALITY = q;
+  document.querySelectorAll('#qualityPills .pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderStreams();
+}
+
+function getFilteredStreams() {
+  return ALL_STREAMS.filter(s => {
+    if (ACTIVE_ADDON !== 'ALL' && s.addon !== ACTIVE_ADDON) return false;
+    if (ACTIVE_QUALITY === '4K' && s.quality !== '4K') return false;
+    if (ACTIVE_QUALITY === '1080p' && s.quality !== '1080p') return false;
+    if (ACTIVE_QUALITY === 'ARABIC' && !s.meta_ar_hint) return false;
+    return true;
+  });
+}
+
+function renderStreams() {
+  const list = document.getElementById('streamsList');
+  const filtered = getFilteredStreams();
+  if (filtered.length === 0) {
+    list.innerHTML = '<div style="color:#8a8a8a;padding:20px;text-align:center;">No streams match this filter.</div>';
+    return;
+  }
+  if (SELECTED_STREAM_IDX >= filtered.length) SELECTED_STREAM_IDX = 0;
+
+  list.innerHTML = '';
+  filtered.forEach((st, idx) => {
+    const card = document.createElement('div');
+    card.className = 'stream-card' + (idx === SELECTED_STREAM_IDX ? ' selected' : '');
+    card.innerHTML = `
+      <div class="stream-title">
+        <span>${st.prism_name || st.quality}</span>
+        <span class="tag tag-addon">🔍 ${st.addon}</span>
+        ${st.is_cached ? '<span class="tag tag-cached">⚡ CACHED</span>' : ''}
+        ${st.meta_ar_hint ? '<span class="tag tag-ar">🇸🇦 ARABIC SUBS</span>' : ''}
+      </div>
+      <div class="stream-desc">${st.description}</div>`;
+    card.onclick = () => { SELECTED_STREAM_IDX = idx; renderStreams(); };
+    list.appendChild(card);
+  });
+}
+
+async function triggerAction(actionType) {
+  const filtered = getFilteredStreams();
+  const chosenStream = filtered[SELECTED_STREAM_IDX];
+  if (!chosenStream) return;
+
+  const season = CURRENT_MEDIA.type === 'series' ? document.getElementById('seasonSelect').value : null;
+  const episode = CURRENT_MEDIA.type === 'series' ? document.getElementById('episodeSelect').value : null;
+  const episodesList = CURRENT_MEDIA.type === 'series' ? (SEASONS_MAP[season] || []) : [];
+
+  const statusBox = document.getElementById('statusBox');
+  statusBox.classList.add('show');
+  statusBox.textContent = 'Resolving direct link via TorBox...';
+
+  const res = await fetch('/api/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: actionType,
+      media: CURRENT_MEDIA,
+      stream: chosenStream,
+      season,
+      episode,
+      episodes_list: episodesList
+    })
+  });
+  const data = await res.json();
+  if (data.task_id) {
+    ACTIVE_TASKS[data.task_id] = { title: CURRENT_MEDIA.title, status: 'Starting...' };
+    pollTask(data.task_id);
+  }
+}
+
+function copyText(txt, btn) {
+  navigator.clipboard.writeText(txt);
+  const old = btn.textContent;
+  btn.textContent = '✓ Copied!';
+  setTimeout(() => { btn.textContent = old; }, 1500);
+}
+
+function pollTask(taskId) {
+  const statusBox = document.getElementById('statusBox');
+  const timer = setInterval(async () => {
+    const r = await fetch(`/api/task/${taskId}`);
+    const st = await r.json();
+    ACTIVE_TASKS[taskId] = st;
+    renderActiveTasks();
+
+    if (st.error) {
+      statusBox.innerHTML = `<span style="color:#ef4444;">Error: ${st.error}</span>`;
+      clearInterval(timer);
+      return;
+    }
+
+    if (st.done && st.items && st.items.length > 0) {
+      let html = `<div style="font-weight:700;margin-bottom:8px;color:#4ade80;">${st.status}</div>`;
+      st.items.forEach(it => {
+        html += `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,0.08);">
+          <span style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.label}</span>
+          <div style="display:flex;gap:6px;flex:0 0 auto;">
+            <a class="btn-green" href="${it.direct_url}" target="_blank" style="padding:5px 10px;font-size:11px;">⬇ Video</a>
+            ${it.sub_url ? `<a class="btn-amber" href="${it.sub_url}" download style="padding:5px 10px;font-size:11px;">🇸🇦 SRT</a>` : ''}
+          </div>
+        </div>`;
+      });
+      statusBox.innerHTML = html;
+      clearInterval(timer);
+      return;
+    }
+
+    if (st.done && st.direct_url) {
+      statusBox.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+          <div>
+            <div style="font-weight:700;color:#fff;">${st.filename || 'Video Ready'}</div>
+            <div style="font-size:12px;color:#a3a3a3;">${st.sub_status || ''}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn-green" href="${st.direct_url}" target="_blank">⬇ Direct Download</a>
+            ${st.sub_url ? `<a class="btn-amber" href="${st.sub_url}" download>🇸🇦 Download Arabic SRT</a>` : ''}
+            <button class="btn-sm" onclick="copyText('${st.direct_url}', this)">📋 Copy Link</button>
+          </div>
+        </div>
+        <input type="text" value="${st.direct_url}" readonly onclick="this.select()" style="width:100%;background:#000;color:#4ade80;border:1px solid #333;padding:7px;border-radius:6px;font-size:12px;">
+      `;
+      clearInterval(timer);
+      return;
+    }
+
+    statusBox.textContent = st.status || 'Processing...';
+    if (st.done) clearInterval(timer);
+  }, 800);
+}
+
+function renderActiveTasks() {
+  const box = document.getElementById('activeTasksList');
+  const tasks = Object.values(ACTIVE_TASKS);
+  if (!tasks.length) return;
+  box.innerHTML = '';
+  tasks.reverse().forEach(t => {
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.innerHTML = `
+      <div class="item-info">
+        <div class="item-title">${t.title} ${t.filename ? '— ' + t.filename : ''}</div>
+        <div class="item-sub">${t.status}</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        ${t.direct_url ? `<a class="btn-green" href="${t.direct_url}" target="_blank">⬇ Video</a>` : ''}
+        ${t.sub_url ? `<a class="btn-amber" href="${t.sub_url}" download>🇸🇦 SRT</a>` : ''}
+        <span class="item-quality">${t.done ? 'READY' : (t.progress || 0) + '%'}</span>
+      </div>`;
+    box.appendChild(row);
+  });
+}
+
+function closeModal() {
+  document.getElementById('mediaModal').classList.remove('open');
+}
+
+init();
+</script>
+</body>
+</html>
