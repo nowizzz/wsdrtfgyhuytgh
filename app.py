@@ -4,7 +4,6 @@ import os
 import re
 import io
 import json
-import time
 import base64
 import shutil
 import zipfile
@@ -15,6 +14,7 @@ from urllib.parse import quote
 
 import aiohttp
 from aiohttp import web
+
 
 # ==========================================
 # Configuration
@@ -339,12 +339,14 @@ class TorBoxResolver:
             return []
         cmd = [
             "ffprobe", "-v", "quiet",
+            "-analyzeduration", "10000000",
+            "-probesize", "10000000",
             "-print_format", "json",
             "-show_streams", "-select_streams", "s",
             str(stream_url)
         ]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=22)
             if p.returncode != 0 or not p.stdout:
                 return []
             info = json.loads(p.stdout)
@@ -367,19 +369,22 @@ class TorBoxResolver:
 
     @staticmethod
     def extract_embedded_subtitle_srt(stream_url: str, sub_index: int) -> Optional[str]:
-        """Reads only the subtitle stream over HTTP Range without downloading the video."""
+        """Extracts subtitle track over HTTP Range without downloading video."""
         if not shutil.which("ffmpeg"):
             return None
         cmd = [
             "ffmpeg", "-v", "quiet",
+            "-analyzeduration", "10000000",
+            "-probesize", "10000000",
             "-i", str(stream_url),
             "-map", f"0:s:{sub_index}",
             "-f", "srt", "pipe:1"
         ]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-            if p.returncode == 0 and len(p.stdout.strip()) > 80:
-                return p.stdout
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+            out = (p.stdout or "").strip()
+            if p.returncode == 0 and len(out) > 100 and "-->" in out:
+                return out
         except Exception:
             pass
         return None
@@ -460,7 +465,7 @@ class TorBoxResolver:
                 torrent_id = cr["data"].get("torrent_id")
 
             t_data = None
-            attempts = 40 if wait_uncached else 2
+            attempts = 30 if wait_uncached else 2
             for _ in range(attempts):
                 async with self.session.get(f"{Config.TORBOX_BASE}/torrents/mylist", headers=self.headers, params={"id": torrent_id}, timeout=15) as r:
                     ml = await r.json()
@@ -527,7 +532,7 @@ class TorBoxResolver:
 
 
 # ==========================================
-# DP Subtitle Sync & Catbox.moe Uploader (In-Memory)
+# DP Subtitle Sync & Catbox.moe Uploader (Non-Empty Verified)
 # ==========================================
 class AlassDynamicSyncEngine:
     TEXT_SUB_CODECS = ("subrip", "ass", "ssa", "mov_text", "webvtt", "srt")
@@ -537,21 +542,28 @@ class AlassDynamicSyncEngine:
 
     @staticmethod
     def repair_arabic_encoding(raw: bytes) -> str:
+        if not raw:
+            return ""
         for enc in ("utf-8-sig", "utf-8", "cp1256", "iso-8859-6"):
             try:
-                return raw.decode(enc).replace("\r\n", "\n")
+                txt = raw.decode(enc)
+                txt = txt.replace("\r\n", "\n").replace("\r", "\n")
+                return txt.strip()
             except UnicodeDecodeError:
                 continue
-        return raw.decode("utf-8", errors="replace")
+        return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n").strip()
 
     @staticmethod
     def parse_srt_blocks(text: str) -> List[Dict]:
+        if not text:
+            return []
+        norm = text.replace("\r\n", "\n").replace("\r", "\n")
         pat = re.compile(
-            r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*\n(.*?)(?=\n\s*\n|\Z)",
+            r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})[^\n]*\n(.*?)(?=\n\s*\n|\Z)",
             re.DOTALL
         )
         blocks = []
-        for m in pat.finditer(text):
+        for m in pat.finditer(norm):
             h1, m1, s1, ms1, h2, m2, s2, ms2, body = m.groups()
             st = ((int(h1) * 3600 + int(m1) * 60 + int(s1)) * 1000) + int(ms1)
             en = ((int(h2) * 3600 + int(m2) * 60 + int(s2)) * 1000) + int(ms2)
@@ -729,20 +741,38 @@ class AlassDynamicSyncEngine:
         return "\n".join(
             f"{idx}\n{cls._ms_to_ts(b['start'])} --> {cls._ms_to_ts(b['end'])}\n{b['text']}\n"
             for idx, b in enumerate(blocks, 1)
-        )
+        ).strip() + "\n"
 
-    async def upload_bytes_to_catbox(self, content_bytes: bytes, filename: str) -> Optional[str]:
+    async def upload_text_to_catbox(self, subtitle_text: str, filename: str) -> Optional[str]:
+        """Uploads non-empty UTF-8 subtitle text to catbox.moe and verifies size > 0 bytes."""
+        clean_body = (subtitle_text or "").strip()
+        if len(clean_body) < 80:
+            return None
+
+        payload_bytes = ("\ufeff" + clean_body + "\n").encode("utf-8")
+        safe_fn = re.sub(r'[^A-Za-z0-9._-]', '_', filename)
+        if not safe_fn.lower().endswith((".srt", ".vtt", ".ass")):
+            safe_fn += ".srt"
+
         for _ in range(3):
             try:
+                bio = io.BytesIO(payload_bytes)
                 form = aiohttp.FormData()
                 form.add_field("reqtype", "fileupload")
-                form.add_field("userhash", "")
-                form.add_field("fileToUpload", content_bytes, filename=filename, content_type="application/x-subrip")
+                form.add_field(
+                    "fileToUpload",
+                    bio,
+                    filename=safe_fn,
+                    content_type="text/plain; charset=utf-8"
+                )
                 async with self.session.post(Config.CATBOX_API_URL, data=form, timeout=30) as r:
                     if r.status == 200:
-                        txt = (await r.text()).strip()
-                        if txt.startswith("https://"):
-                            return txt
+                        cat_url = (await r.text()).strip()
+                        if cat_url.startswith("https://"):
+                            async with self.session.head(cat_url, timeout=10) as hr:
+                                remote_size = int(hr.headers.get("Content-Length", 0))
+                                if hr.status == 200 and remote_size > 50:
+                                    return cat_url
             except Exception:
                 await asyncio.sleep(0.8)
         return None
@@ -787,13 +817,18 @@ class AlassDynamicSyncEngine:
                 if r.status != 200:
                     return None
                 raw = await r.read()
-                if not raw or len(raw) < 40 or raw.lstrip().startswith((b"<!DOCTYPE", b"<html")):
+                if not raw or len(raw) < 80 or raw.lstrip().startswith((b"<!DOCTYPE", b"<html")):
                     return None
                 if raw[:2] == b"PK":
                     with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-                        srts = [n for n in zf.namelist() if not n.endswith("/") and Path(n).suffix.lower() in {".srt", ".ass", ".vtt"}]
+                        srts = [
+                            n for n in zf.namelist()
+                            if not n.endswith("/") and Path(n).suffix.lower() in {".srt", ".ass", ".vtt"}
+                        ]
                         if srts:
-                            return zf.read(srts[0]), Path(srts[0]).suffix
+                            extracted = zf.read(srts[0])
+                            if len(extracted) >= 80:
+                                return extracted, Path(srts[0]).suffix
                     return None
                 ext = ".vtt" if raw.lstrip().startswith(b"WEBVTT") else ".srt"
                 return raw, ext
@@ -814,14 +849,16 @@ class AlassDynamicSyncEngine:
         if res.get("torbox_ar_sub_url"):
             async with self.session.get(res["torbox_ar_sub_url"], timeout=Config.TIMEOUT) as r:
                 if r.status == 200:
-                    return await r.read(), ".srt"
+                    b = await r.read()
+                    if len(b) >= 80:
+                        return b, ".srt"
         tracks = res.get("tracks_info", [])
         ar_tracks = [t for t in tracks if any(k in t["label"].lower() for k in ["ara", "arabic"])]
         if ar_tracks and res.get("stream_url"):
             srt_txt = await asyncio.to_thread(
                 TorBoxResolver.extract_embedded_subtitle_srt, res["stream_url"], ar_tracks[0]["sub_index"]
             )
-            if srt_txt:
+            if srt_txt and len(srt_txt.strip()) >= 80:
                 return srt_txt.encode("utf-8"), ".srt"
         return None
 
@@ -847,23 +884,39 @@ class AlassDynamicSyncEngine:
 
         # Case 1: Bundled Arabic SRT inside torrent
         if torbox_ar_sub_url:
-            async with self.session.get(torbox_ar_sub_url, timeout=Config.TIMEOUT) as r:
-                if r.status == 200:
-                    clean_txt = self.repair_arabic_encoding(await r.read())
-                    cat_url = await self.upload_bytes_to_catbox(clean_txt.encode("utf-8"), f"{safe_stem}.ar.srt")
-                    return {"catbox_url": cat_url or "", "sync_info": "Bundled Arabic SRT (Exact Match)"}
+            try:
+                async with self.session.get(torbox_ar_sub_url, timeout=Config.TIMEOUT) as r:
+                    if r.status == 200:
+                        clean_txt = self.repair_arabic_encoding(await r.read())
+                        if len(clean_txt) >= 80:
+                            cat_url = await self.upload_text_to_catbox(clean_txt, f"{safe_stem}.ar.srt")
+                            if cat_url:
+                                return {
+                                    "catbox_url": cat_url,
+                                    "sync_info": f"Bundled Arabic SRT ({len(clean_txt.encode('utf-8'))} bytes)"
+                                }
+            except Exception:
+                pass
 
         # Case 2: Embedded Arabic track inside the MKV stream itself
-        ar_tracks = [t for t in tracks_info if any(k in t["label"].lower() for k in ["ara", "arabic"]) and t["codec"].lower() in self.TEXT_SUB_CODECS]
+        ar_tracks = [
+            t for t in tracks_info
+            if any(k in t["label"].lower() for k in ["ara", "arabic"])
+            and t["codec"].lower() in self.TEXT_SUB_CODECS
+        ]
         if ar_tracks and stream_url:
             extracted_ar = await asyncio.to_thread(
                 TorBoxResolver.extract_embedded_subtitle_srt, stream_url, ar_tracks[0]["sub_index"]
             )
-            if extracted_ar:
-                cat_url = await self.upload_bytes_to_catbox(extracted_ar.encode("utf-8"), f"{safe_stem}.ar.srt")
-                return {"catbox_url": cat_url or "", "sync_info": f"Extracted Embedded Arabic Track ({ar_tracks[0]['label']})"}
+            if extracted_ar and len(extracted_ar.strip()) >= 80:
+                cat_url = await self.upload_text_to_catbox(extracted_ar, f"{safe_stem}.ar.srt")
+                if cat_url:
+                    return {
+                        "catbox_url": cat_url,
+                        "sync_info": f"Extracted Embedded Arabic Track ({ar_tracks[0]['label']})"
+                    }
 
-        # Case 3: Fetch Arabic subtitle from Stremio Addons / Cloud Donor + DP Sync with Reference Track
+        # Case 3: Fetch Arabic subtitle from Stremio Addons / Cloud Donor + DP Sync
         q_tag = quality.split()[0].upper() if quality and quality != "Other" else ""
 
         def _score(s: Dict) -> int:
@@ -890,8 +943,11 @@ class AlassDynamicSyncEngine:
         for cand in all_ar[:8]:
             dl_ar = await self._download_direct_subtitle(cand)
             if dl_ar:
-                sub_source_name = f"{cand['provider']}: {cand['release'][:45]}"
-                break
+                txt_check = self.repair_arabic_encoding(dl_ar[0])
+                if len(txt_check) >= 80:
+                    sub_source_name = f"{cand['provider']}: {cand['release'][:45]}"
+                    break
+                dl_ar = None
 
         if not dl_ar and resolver and all_streams:
             dl_ar = await self._fallback_extract_arabic_from_cached_streams(resolver, all_streams, season, episode)
@@ -903,6 +959,7 @@ class AlassDynamicSyncEngine:
 
         raw_bytes, ext = dl_ar
         clean_ar_text = self.repair_arabic_encoding(raw_bytes)
+        final_sub_text = clean_ar_text
         sync_note = f"Source: {sub_source_name} (Original Timing)"
 
         if ext.lower() == ".srt":
@@ -943,18 +1000,25 @@ class AlassDynamicSyncEngine:
                 ref_blocks = self.parse_srt_blocks(ref_text)
                 if len(ar_blocks) >= 4 and len(ref_blocks) >= 4:
                     synced_blocks, stats = self.dp_align_subtitles(ar_blocks, ref_blocks)
-                    clean_ar_text = self.render_srt_string(synced_blocks)
-                    sync_note = (
-                        f"DP-Synced to [{ref_label}] | Shift: {stats['offset_ms']:+d}ms | "
-                        f"FPS: {stats['scale']:.5f} | Locked: {stats['matched_ratio']:.0f}%"
-                    )
+                    rendered = self.render_srt_string(synced_blocks)
+                    # Never overwrite valid original subtitle if rendered output is empty
+                    if len(rendered.strip()) >= 80:
+                        final_sub_text = rendered
+                        sync_note = (
+                            f"DP-Synced to [{ref_label}] | Shift: {stats['offset_ms']:+d}ms | "
+                            f"FPS: {stats['scale']:.5f} | Locked: {stats['matched_ratio']:.0f}%"
+                        )
 
-        cat_url = await self.upload_bytes_to_catbox(clean_ar_text.encode("utf-8"), f"{safe_stem}.ar{ext}")
-        return {"catbox_url": cat_url or "", "sync_info": sync_note}
+        cat_url = await self.upload_text_to_catbox(final_sub_text, f"{safe_stem}.ar{ext}")
+        byte_len = len(final_sub_text.encode("utf-8"))
+        return {
+            "catbox_url": cat_url or "",
+            "sync_info": f"{sync_note} | Size: {byte_len} bytes"
+        }
 
 
 # ==========================================
-# Minimalist Dark-Grey Web UI (No Emojis/Icons)
+# Minimalist Dark-Grey Web UI
 # ==========================================
 HTML_PAGE = """<!DOCTYPE html>
 <html lang="en">
@@ -972,7 +1036,6 @@ HTML_PAGE = """<!DOCTYPE html>
     --muted: #9aa0ac;
     --accent: #4c8bf5;
     --accent-hover: #3b7ae0;
-    --ok: #3ea872;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { background: var(--bg); color: var(--text); padding: 28px 16px; line-height: 1.5; }
@@ -989,8 +1052,6 @@ HTML_PAGE = """<!DOCTYPE html>
   input:focus, select:focus { border-color: var(--accent); }
   button { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; cursor: pointer; }
   button:hover { background: var(--accent-hover); }
-  button.secondary { background: var(--panel-alt); border-color: var(--border); color: var(--text); }
-  button.secondary:hover { border-color: var(--muted); }
   .list-item {
     padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; margin-top: 10px;
     background: var(--panel-alt); cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px;
