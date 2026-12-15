@@ -1,2 +1,1 @@
-aiohttp
-imageio-ffmpeg
+aiohttp>=3.9.0
