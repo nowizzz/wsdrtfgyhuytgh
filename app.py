@@ -4,6 +4,7 @@ import os
 import re
 import io
 import json
+import time
 import base64
 import shutil
 import zipfile
@@ -32,7 +33,9 @@ class Config:
     AIOSTREAMS_BASE = AIOSTREAMS_MANIFEST_URL.replace("/manifest.json", "").rstrip("/")
 
     SUBSOURCE_ADDON_BASE = "https://subsource.strem.top/c2tfM2Y5ZmUyNWQwNWEyYWM5M2I0M2UwN2ZjNjkwNTI0MWRlMDJjYTI0NWI0MGQ2ZDIyYTBjMmY0MjU2M2QzOWM2YS9hcmFiaWMvaGlJbmNsdWRlL3R5cGU6MC8"
+    SUBSOURCE_EN_ADDON_BASE = "https://subsource.strem.top/c2tfM2Y5ZmUyNWQwNWEyYWM5M2I0M2UwN2ZjNjkwNTI0MWRlMDJjYTI0NWI0MGQ2ZDIyYTBjMmY0MjU2M2QzOWM2YS9lbmdsaXNoL2hpSW5jbHVkZS90eXBlOjAv"
     SUBDL_ADDON_BASE = "https://subdl.strem.top/c3ViZGxfSkV5UzU0b1o4RmhjUlg2bWhyMUF6MDlsWFVvei1qdTR0dDhVek5zdE1DSS9BUi9oaUluY2x1ZGUv"
+    SUBDL_EN_ADDON_BASE = "https://subdl.strem.top/c3ViZGxfSkV5UzU0b1o4RmhjUlg2bWhyMUF6MDlsWFVvei1qdTR0dDhVek5zdE1DSS9FTi9oaUluY2x1ZGUv"
     OPENSUBS_ADDON_BASE = "https://opensubtitles-v3.strem.io"
     CATBOX_API_URL = "https://catbox.moe/user/api.php"
 
@@ -75,11 +78,13 @@ class ReleaseAnalyzer:
 
     @staticmethod
     def extract_release_group(text: str) -> str:
-        clean = re.sub(r"\.(mkv|mp4|avi|srt)$", "", text, flags=re.I)
+        clean = re.sub(r"\.(mkv|mp4|avi|srt|ass|vtt)$", "", text, flags=re.I)
         m = re.search(r"-([A-Za-z0-9]+)(?:\[.*\])?$", clean.strip())
         if m:
-            return m.group(1).upper()
-        b = re.search(r"\[(YTS|RARBG|EZTV|TGx|PSA|QxR|FLUX|NTb|SPARKS|BTM|OEP|FraMeSToR)\]", text, flags=re.I)
+            grp = m.group(1).upper()
+            if grp not in {"MKV", "MP4", "X264", "X265", "HEVC", "AAC", "DDP5", "ATMOS"}:
+                return grp
+        b = re.search(r"\[(YTS|RARBG|EZTV|TGx|PSA|QxR|FLUX|NTb|SPARKS|BTM|OEP|FraMeSToR|CMRG|TEPES|Kitsune|SubsPlease)\]", text, flags=re.I)
         return b.group(1).upper() if b else ""
 
 
@@ -305,7 +310,7 @@ class StreamAggregator:
 
 
 # ==========================================
-# TorBox Stream Resolver & HTTP Stream Probe
+# TorBox Stream Resolver & Full-File HTTP Subtitle Extractor
 # ==========================================
 class TorBoxResolver:
     def __init__(self, session: aiohttp.ClientSession):
@@ -339,14 +344,12 @@ class TorBoxResolver:
             return []
         cmd = [
             "ffprobe", "-v", "quiet",
-            "-analyzeduration", "10000000",
-            "-probesize", "10000000",
             "-print_format", "json",
             "-show_streams", "-select_streams", "s",
             str(stream_url)
         ]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=22)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
             if p.returncode != 0 or not p.stdout:
                 return []
             info = json.loads(p.stdout)
@@ -369,19 +372,21 @@ class TorBoxResolver:
 
     @staticmethod
     def extract_embedded_subtitle_srt(stream_url: str, sub_index: int) -> Optional[str]:
-        """Extracts subtitle track over HTTP Range without downloading video."""
+        """Extracts full subtitle stream over HTTP Range without truncating the ending."""
         if not shutil.which("ffmpeg"):
             return None
         cmd = [
             "ffmpeg", "-v", "quiet",
-            "-analyzeduration", "10000000",
-            "-probesize", "10000000",
+            "-reconnect", "1",
+            "-reconnect_streamed", "1",
+            "-reconnect_delay_max", "5",
             "-i", str(stream_url),
             "-map", f"0:s:{sub_index}",
+            "-c:s", "srt",
             "-f", "srt", "pipe:1"
         ]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
             out = (p.stdout or "").strip()
             if p.returncode == 0 and len(out) > 100 and "-->" in out:
                 return out
@@ -443,7 +448,7 @@ class TorBoxResolver:
             ar_tracks = [tr["label"] for tr in tracks if any(k in tr["label"].lower() for k in ["ara", "arabic"])]
             if ar_tracks:
                 out["embedded_ar"] = True
-                out["embed_reason"] = f"Embedded Arabic track found: {', '.join(ar_tracks)}"
+                out["embed_reason"] = f"Embedded Arabic track: {', '.join(ar_tracks)}"
             else:
                 out["embedded_ar"] = False
                 out["embed_reason"] = "No embedded Arabic track"
@@ -494,6 +499,10 @@ class TorBoxResolver:
 
             ar_sidecars = [f for f in sub_files if any(k in Path(f["name"]).name.lower() for k in ["arab", "ara", ".ar.", "_ar."])]
             foreign_sidecars = [f for f in sub_files if f not in ar_sidecars]
+            foreign_sidecars.sort(
+                key=lambda f: any(k in Path(f["name"]).name.lower() for k in ["eng", ".en.", "_en.", "english"]),
+                reverse=True
+            )
 
             if ar_sidecars:
                 out["torbox_ar_sub_url"] = await self._request_torbox_file_url(torrent_id, ar_sidecars[0]["id"])
@@ -525,14 +534,14 @@ class TorBoxResolver:
                 else:
                     out["embedded_ar"] = False
                     labels = [tr["label"] for tr in tracks[:3]]
-                    out["embed_reason"] = f"Synced against: {', '.join(labels)}" if labels else "Synced via external reference"
+                    out["embed_reason"] = f"Reference tracks: {', '.join(labels)}" if labels else "External reference mode"
         except Exception:
             pass
         return out
 
 
 # ==========================================
-# DP Subtitle Sync & Catbox.moe Uploader (Non-Empty Verified)
+# Zero-Drop Frame-Locked DP Subtitle Sync & Catbox Uploader
 # ==========================================
 class AlassDynamicSyncEngine:
     TEXT_SUB_CODECS = ("subrip", "ass", "ssa", "mov_text", "webvtt", "srt")
@@ -555,6 +564,7 @@ class AlassDynamicSyncEngine:
 
     @staticmethod
     def parse_srt_blocks(text: str) -> List[Dict]:
+        """Parses every subtitle cue without dropping any lines."""
         if not text:
             return []
         norm = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -567,9 +577,18 @@ class AlassDynamicSyncEngine:
             h1, m1, s1, ms1, h2, m2, s2, ms2, body = m.groups()
             st = ((int(h1) * 3600 + int(m1) * 60 + int(s1)) * 1000) + int(ms1)
             en = ((int(h2) * 3600 + int(m2) * 60 + int(s2)) * 1000) + int(ms2)
-            clean = re.sub(r"<[^>]+>", "", body).strip()
-            if clean and en >= st:
-                blocks.append({"start": st, "end": en, "dur": max(1, en - st), "text": clean})
+            # Keep line structure intact while stripping HTML/ASS tags
+            clean_body = re.sub(r"\{[^}]+\}", "", body)
+            clean_body = re.sub(r"<[^>]+>", "", clean_body).strip()
+            if clean_body:
+                if en < st:
+                    en = st + 1200
+                blocks.append({
+                    "start": st,
+                    "end": en,
+                    "dur": max(200, en - st),
+                    "text": clean_body
+                })
         return blocks
 
     @staticmethod
@@ -581,34 +600,39 @@ class AlassDynamicSyncEngine:
         return f"{h:02}:{m:02}:{s:02},{mmm:03}"
 
     @staticmethod
-    def _filter_dialogue_blocks(blocks: List[Dict]) -> List[Dict]:
+    def _is_credit_banner(text: str) -> bool:
         spam = (
             "subdl", "subsource", "opensubtitles", "subscene", "addic7ed",
-            "ترجمة", "تعديل", "مزامنة", "توقيت", "دمج", "جميع الحقوق",
-            "@", "http", "www.", ".com", ".net", ".org", "synced by", "encoded by"
+            "جميع الحقوق", "synced by", "encoded by", "www.", "http://", "https://"
         )
-        filtered = [b for b in blocks if not any(k in b["text"].lower() for k in spam)]
-        return filtered if len(filtered) >= 5 else blocks
+        t_low = text.lower()
+        return any(k in t_low for k in spam)
 
     @classmethod
     def dp_align_subtitles(cls, ar_blocks: List[Dict], ref_blocks: List[Dict]) -> Tuple[List[Dict], Dict]:
-        ar_clean = cls._filter_dialogue_blocks(ar_blocks)
-        ref_clean = cls._filter_dialogue_blocks(ref_blocks)
-
-        if len(ar_clean) < 4 or len(ref_clean) < 4:
+        """
+        Zero-drop Dynamic Programming alignment:
+        - Preserves 100% of original Arabic lines (never deletes dialogue).
+        - Detects FPS drift (23.976 / 24 / 25 / custom ratio) + global offset.
+        - Aligns across a wide 120-cue band and locks start/end timestamps directly to the reference track.
+        """
+        if len(ar_blocks) < 4 or len(ref_blocks) < 4:
             return ar_blocks, {"offset_ms": 0, "scale": 1.0, "matched_ratio": 0.0}
 
-        ar_span = max(1, ar_clean[-1]["start"] - ar_clean[0]["start"])
-        ref_span = max(1, ref_clean[-1]["start"] - ref_clean[0]["start"])
+        ar_diag = [b for b in ar_blocks if not cls._is_credit_banner(b["text"])] or ar_blocks
+        ref_diag = [b for b in ref_blocks if not cls._is_credit_banner(b["text"])] or ref_blocks
+
+        ar_span = max(1, ar_diag[-1]["start"] - ar_diag[0]["start"])
+        ref_span = max(1, ref_diag[-1]["start"] - ref_diag[0]["start"])
         direct_ratio = ref_span / ar_span
 
-        candidate_scales = [1.0, 23.976 / 25.0, 25.0 / 23.976, 24.0 / 25.0, 25.0 / 24.0]
-        if 0.94 <= direct_ratio <= 1.06:
+        candidate_scales = [1.0, 23.976 / 25.0, 25.0 / 23.976, 24.0 / 25.0, 25.0 / 24.0, 23.976 / 24.0, 24.0 / 23.976]
+        if 0.92 <= direct_ratio <= 1.08:
             candidate_scales.append(direct_ratio)
 
-        step = max(1, len(ar_clean) // 50)
-        sample_ar = ar_clean[::step][:50]
-        ref_starts = [r["start"] for r in ref_clean]
+        step = max(1, len(ar_diag) // 80)
+        sample_ar = ar_diag[::step][:80]
+        ref_starts = [r["start"] for r in ref_diag]
 
         best_scale = 1.0
         best_global_off = 0
@@ -616,10 +640,10 @@ class AlassDynamicSyncEngine:
 
         for scale in candidate_scales:
             offsets = set()
-            ratio_len = len(ref_clean) / len(ar_clean)
+            ratio_len = len(ref_diag) / len(ar_diag)
             for idx_s, a_blk in enumerate(sample_ar):
                 approx_r = int((idx_s * step) * ratio_len)
-                for r_idx in range(max(0, approx_r - 15), min(len(ref_clean), approx_r + 16)):
+                for r_idx in range(max(0, approx_r - 35), min(len(ref_diag), approx_r + 36)):
                     offsets.add(int(round(ref_starts[r_idx] - (a_blk["start"] * scale))))
 
             for off in offsets:
@@ -628,9 +652,9 @@ class AlassDynamicSyncEngine:
                 n_r = len(ref_starts)
                 for a_blk in sample_ar:
                     t_target = (a_blk["start"] * scale) + off
-                    while r_cur < n_r - 1 and ref_starts[r_cur] < t_target - 400:
+                    while r_cur < n_r - 1 and ref_starts[r_cur] < t_target - 300:
                         r_cur += 1
-                    if abs(ref_starts[r_cur] - t_target) <= 350 or (r_cur > 0 and abs(ref_starts[r_cur - 1] - t_target) <= 350):
+                    if abs(ref_starts[r_cur] - t_target) <= 280 or (r_cur > 0 and abs(ref_starts[r_cur - 1] - t_target) <= 280):
                         hits += 1
                 if hits > best_hits:
                     best_hits = hits
@@ -639,13 +663,14 @@ class AlassDynamicSyncEngine:
 
         N = len(ar_blocks)
         M = len(ref_blocks)
-        BAND = 45
-        GAP_PENALTY = 1.15
-        SPLIT_PENALTY = 1.6
+        BAND = 120
+        GAP_PENALTY = 0.85
+        SPLIT_PENALTY = 1.25
 
         a_scaled_start = [(b["start"] * best_scale) + best_global_off for b in ar_blocks]
         a_scaled_dur = [b["dur"] * best_scale for b in ar_blocks]
         r_start = [b["start"] for b in ref_blocks]
+        r_end = [b["end"] for b in ref_blocks]
         r_dur = [b["dur"] for b in ref_blocks]
 
         dp: List[Dict[int, float]] = [{} for _ in range(N)]
@@ -659,9 +684,9 @@ class AlassDynamicSyncEngine:
 
             for j in range(j_lo, j_hi + 1):
                 dur_err = abs(a_scaled_dur[i] - r_dur[j])
-                dur_score = max(0.0, 1.5 - (dur_err / 650.0))
+                dur_score = max(0.0, 1.6 - (dur_err / 700.0))
                 time_err = abs(a_scaled_start[i] - r_start[j])
-                time_score = max(0.0, 1.5 - (time_err / 2500.0))
+                time_score = max(0.0, 1.8 - (time_err / 2200.0))
                 match_reward = dur_score + time_score
 
                 if i == 0:
@@ -674,13 +699,13 @@ class AlassDynamicSyncEngine:
                 prev_row = dp[i - 1]
                 cur_offset_ij = r_start[j] - a_scaled_start[i]
 
-                for j_prev in range(max(0, j - 8), j):
+                for j_prev in range(max(0, j - 12), j):
                     if j_prev not in prev_row:
                         continue
                     prev_offset = r_start[j_prev] - a_scaled_start[i - 1]
                     offset_jump = abs(cur_offset_ij - prev_offset)
-                    jump_pen = 0.0 if offset_jump <= 250 else SPLIT_PENALTY
-                    gap_pen = (j - j_prev - 1) * 0.25
+                    jump_pen = 0.0 if offset_jump <= 220 else SPLIT_PENALTY
+                    gap_pen = (j - j_prev - 1) * 0.18
                     cand_val = prev_row[j_prev] + match_reward - jump_pen - gap_pen
                     if cand_val > best_prev_val:
                         best_prev_val = cand_val
@@ -707,34 +732,54 @@ class AlassDynamicSyncEngine:
             cur_j = prev_j
 
         raw_offsets = [
-            (r_start[matched_j[i]] - (ar_blocks[i]["start"] * best_scale)) if matched_j[i] is not None else float(best_global_off)
+            (r_start[matched_j[i]] - (ar_blocks[i]["start"] * best_scale))
+            if matched_j[i] is not None else float(best_global_off)
             for i in range(N)
         ]
 
         synced_blocks = []
         exact_snaps = 0
         for i in range(N):
-            win = sorted(raw_offsets[max(0, i - 3):min(N, i + 4)])
+            # Local median smoothing (window of 5) prevents single-line jitter while tracking scene cuts
+            win = sorted(raw_offsets[max(0, i - 2):min(N, i + 3)])
             local_off = win[len(win) // 2]
+
             new_start = int(round((ar_blocks[i]["start"] * best_scale) + local_off))
             new_end = int(round((ar_blocks[i]["end"] * best_scale) + local_off))
 
             j = matched_j[i]
-            if j is not None and abs(new_start - r_start[j]) <= 320:
-                shift_snap = r_start[j] - new_start
-                new_start += shift_snap
-                new_end += shift_snap
+            if j is not None and abs(new_start - r_start[j]) <= 450:
+                # Direct frame-lock to reference start timestamp
+                new_start = r_start[j]
+                # Lock end timestamp if duration is close, otherwise keep natural reading duration
+                if abs(new_end - r_end[j]) <= 650:
+                    new_end = r_end[j]
+                else:
+                    new_end = new_start + int(round(ar_blocks[i]["dur"] * best_scale))
                 exact_snaps += 1
 
+            # Prevent overlap with previous subtitle block
+            if synced_blocks and new_start < synced_blocks[-1]["end"]:
+                if synced_blocks[-1]["end"] - new_start <= 150:
+                    synced_blocks[-1]["end"] = max(synced_blocks[-1]["start"] + 250, new_start - 10)
+                else:
+                    new_start = synced_blocks[-1]["end"] + 10
+
+            new_end = max(new_start + 350, new_end)
             synced_blocks.append({
                 "start": max(0, new_start),
-                "end": max(new_start + 300, new_end),
+                "end": new_end,
                 "text": ar_blocks[i]["text"]
             })
 
         matched_ratio = (exact_snaps / max(1, N)) * 100.0
         median_total_off = int(round(sorted(raw_offsets)[len(raw_offsets) // 2]))
-        return synced_blocks, {"offset_ms": median_total_off, "scale": best_scale, "matched_ratio": matched_ratio}
+        return synced_blocks, {
+            "offset_ms": median_total_off,
+            "scale": best_scale,
+            "matched_ratio": matched_ratio,
+            "total_lines": N
+        }
 
     @classmethod
     def render_srt_string(cls, blocks: List[Dict]) -> str:
@@ -838,6 +883,7 @@ class AlassDynamicSyncEngine:
     async def _fallback_extract_arabic_from_cached_streams(
         self, resolver: TorBoxResolver, all_streams: List[Dict], season: Optional[int], episode: Optional[int]
     ) -> Optional[Tuple[bytes, str]]:
+        """Layer 3 Fallback: Extracts Arabic track from any cached release of the same episode/movie."""
         ar_candidates = [s for s in all_streams if s.get("meta_ar_hint") and s.get("hash")]
         if not ar_candidates:
             return None
@@ -845,21 +891,23 @@ class AlassDynamicSyncEngine:
         cached_ar = [c for c in ar_candidates if c["hash"] in cached_set]
         if not cached_ar:
             return None
-        res = await resolver.resolve_stream_only(cached_ar[0], season=season, episode=episode, wait_uncached=False)
-        if res.get("torbox_ar_sub_url"):
-            async with self.session.get(res["torbox_ar_sub_url"], timeout=Config.TIMEOUT) as r:
-                if r.status == 200:
-                    b = await r.read()
-                    if len(b) >= 80:
-                        return b, ".srt"
-        tracks = res.get("tracks_info", [])
-        ar_tracks = [t for t in tracks if any(k in t["label"].lower() for k in ["ara", "arabic"])]
-        if ar_tracks and res.get("stream_url"):
-            srt_txt = await asyncio.to_thread(
-                TorBoxResolver.extract_embedded_subtitle_srt, res["stream_url"], ar_tracks[0]["sub_index"]
-            )
-            if srt_txt and len(srt_txt.strip()) >= 80:
-                return srt_txt.encode("utf-8"), ".srt"
+
+        for donor in cached_ar[:3]:
+            res = await resolver.resolve_stream_only(donor, season=season, episode=episode, wait_uncached=False)
+            if res.get("torbox_ar_sub_url"):
+                async with self.session.get(res["torbox_ar_sub_url"], timeout=Config.TIMEOUT) as r:
+                    if r.status == 200:
+                        b = await r.read()
+                        if len(b) >= 80:
+                            return b, ".srt"
+            tracks = res.get("tracks_info", [])
+            ar_tracks = [t for t in tracks if any(k in t["label"].lower() for k in ["ara", "arabic"])]
+            if ar_tracks and res.get("stream_url"):
+                srt_txt = await asyncio.to_thread(
+                    TorBoxResolver.extract_embedded_subtitle_srt, res["stream_url"], ar_tracks[0]["sub_index"]
+                )
+                if srt_txt and len(srt_txt.strip()) >= 80:
+                    return srt_txt.encode("utf-8"), ".srt"
         return None
 
     async def process_and_upload_subtitle(
@@ -882,7 +930,9 @@ class AlassDynamicSyncEngine:
         stem = Path(video_filename).stem or "subtitle"
         safe_stem = re.sub(r'[<>:"/\\|?*]', '_', stem)
 
-        # Case 1: Bundled Arabic SRT inside torrent
+        # ==============================================================
+        # LAYER 1: Direct Embedded / Bundled Arabic Track in Selected Release
+        # ==============================================================
         if torbox_ar_sub_url:
             try:
                 async with self.session.get(torbox_ar_sub_url, timeout=Config.TIMEOUT) as r:
@@ -893,12 +943,11 @@ class AlassDynamicSyncEngine:
                             if cat_url:
                                 return {
                                     "catbox_url": cat_url,
-                                    "sync_info": f"Bundled Arabic SRT ({len(clean_txt.encode('utf-8'))} bytes)"
+                                    "sync_info": f"Layer 1: Bundled Arabic SRT ({len(clean_txt.encode('utf-8'))} bytes)"
                                 }
             except Exception:
                 pass
 
-        # Case 2: Embedded Arabic track inside the MKV stream itself
         ar_tracks = [
             t for t in tracks_info
             if any(k in t["label"].lower() for k in ["ara", "arabic"])
@@ -913,21 +962,23 @@ class AlassDynamicSyncEngine:
                 if cat_url:
                     return {
                         "catbox_url": cat_url,
-                        "sync_info": f"Extracted Embedded Arabic Track ({ar_tracks[0]['label']})"
+                        "sync_info": f"Layer 1: Embedded Arabic Track ({ar_tracks[0]['label']}) | {len(extracted_ar.encode('utf-8'))} bytes"
                     }
 
-        # Case 3: Fetch Arabic subtitle from Stremio Addons / Cloud Donor + DP Sync
+        # ==============================================================
+        # LAYER 2 & 3: External Arabic Subtitles (Subsource/SubDL/OpenSubs) + Cloud Donor
+        # ==============================================================
         q_tag = quality.split()[0].upper() if quality and quality != "Other" else ""
 
         def _score(s: Dict) -> int:
-            sc = 20 if "Subsource" in s["provider"] else (15 if "Subdl" in s["provider"] else 10)
+            sc = 25 if "Subsource" in s["provider"] else (20 if "Subdl" in s["provider"] else 15)
             rel_up = s["release"].upper()
             if release_group and release_group in rel_up:
-                sc += 150
+                sc += 180
             if source_type and source_type in rel_up:
-                sc += 65
+                sc += 75
             if q_tag and q_tag in rel_up:
-                sc += 35
+                sc += 40
             return sc
 
         ar_subsrc, ar_subdl, ar_os = await asyncio.gather(
@@ -940,60 +991,76 @@ class AlassDynamicSyncEngine:
 
         dl_ar = None
         sub_source_name = ""
-        for cand in all_ar[:8]:
+        for cand in all_ar[:10]:
             dl_ar = await self._download_direct_subtitle(cand)
             if dl_ar:
                 txt_check = self.repair_arabic_encoding(dl_ar[0])
                 if len(txt_check) >= 80:
-                    sub_source_name = f"{cand['provider']}: {cand['release'][:45]}"
+                    sub_source_name = f"{cand['provider']} ({cand['release'][:40]})"
                     break
                 dl_ar = None
 
         if not dl_ar and resolver and all_streams:
             dl_ar = await self._fallback_extract_arabic_from_cached_streams(resolver, all_streams, season, episode)
             if dl_ar:
-                sub_source_name = "TorBox Cloud Donor Release"
+                sub_source_name = "Layer 3: TorBox Cloud Donor Release"
 
         if not dl_ar:
-            return {"catbox_url": "", "sync_info": "No Arabic subtitle found"}
+            return {"catbox_url": "", "sync_info": "No Arabic subtitle found across any layer"}
 
         raw_bytes, ext = dl_ar
         clean_ar_text = self.repair_arabic_encoding(raw_bytes)
         final_sub_text = clean_ar_text
-        sync_note = f"Source: {sub_source_name} (Original Timing)"
+        sync_note = f"Source: {sub_source_name} (Direct Match)"
 
+        # ==============================================================
+        # MULTI-RULER PRECISION DP SYNC (Ruler 1 -> Ruler 2 -> Ruler 3)
+        # ==============================================================
         if ext.lower() == ".srt":
             ref_text = None
             ref_label = ""
+
+            # Ruler 1: Embedded English/Foreign track inside the video stream itself
             text_tracks = [t for t in tracks_info if t["codec"].lower() in self.TEXT_SUB_CODECS]
             if text_tracks and stream_url:
                 text_tracks.sort(key=lambda t: ("eng" in t["lang"].lower(), "sdh" not in t["title"].lower()), reverse=True)
                 ref_text = await asyncio.to_thread(
                     TorBoxResolver.extract_embedded_subtitle_srt, stream_url, text_tracks[0]["sub_index"]
                 )
-                if ref_text:
-                    ref_label = f"Embedded {text_tracks[0]['label']}"
+                if ref_text and len(ref_text.strip()) >= 80:
+                    ref_label = f"Ruler 1: Embedded {text_tracks[0]['label']}"
+                else:
+                    ref_text = None
 
+            # Ruler 2: Bundled foreign SRT sidecar in TorBox release
             if not ref_text and torbox_foreign_sub_url:
                 try:
                     async with self.session.get(torbox_foreign_sub_url, timeout=Config.TIMEOUT) as r:
                         if r.status == 200:
-                            ref_text = self.repair_arabic_encoding(await r.read())
-                            ref_label = "Bundled Foreign SRT"
+                            candidate_ref = self.repair_arabic_encoding(await r.read())
+                            if len(candidate_ref) >= 80:
+                                ref_text = candidate_ref
+                                ref_label = "Ruler 2: Bundled Release SRT"
                 except Exception:
                     pass
 
+            # Ruler 3: Exact-release English subtitle from OpenSubtitles / Subsource / SubDL
             if not ref_text:
-                en_os = await self._query_stremio_sub_addon(
-                    "OpenSubtitles", Config.OPENSUBS_ADDON_BASE, imdb_id, title, "en", season, episode
+                en_os, en_subsrc, en_subdl = await asyncio.gather(
+                    self._query_stremio_sub_addon("OpenSubtitles", Config.OPENSUBS_ADDON_BASE, imdb_id, title, "en", season, episode),
+                    self._query_stremio_sub_addon("Subsource", Config.SUBSOURCE_EN_ADDON_BASE, imdb_id, title, "en", season, episode),
+                    self._query_stremio_sub_addon("Subdl", Config.SUBDL_EN_ADDON_BASE, imdb_id, title, "en", season, episode),
                 )
-                en_os.sort(key=_score, reverse=True)
-                for best_en in en_os[:3]:
+                all_en = en_os + en_subsrc + en_subdl
+                all_en.sort(key=_score, reverse=True)
+                for best_en in all_en[:5]:
                     dl_en = await self._download_direct_subtitle(best_en)
                     if dl_en:
-                        ref_text = self.repair_arabic_encoding(dl_en[0])
-                        ref_label = "OpenSubtitles EN"
-                        break
+                        candidate_ref = self.repair_arabic_encoding(dl_en[0])
+                        if len(candidate_ref) >= 80:
+                            ref_text = candidate_ref
+                            ref_label = f"Ruler 3: {best_en['provider']} EN"
+                            break
 
             if ref_text:
                 ar_blocks = self.parse_srt_blocks(clean_ar_text)
@@ -1001,12 +1068,12 @@ class AlassDynamicSyncEngine:
                 if len(ar_blocks) >= 4 and len(ref_blocks) >= 4:
                     synced_blocks, stats = self.dp_align_subtitles(ar_blocks, ref_blocks)
                     rendered = self.render_srt_string(synced_blocks)
-                    # Never overwrite valid original subtitle if rendered output is empty
-                    if len(rendered.strip()) >= 80:
+                    if len(rendered.strip()) >= 80 and len(synced_blocks) == len(ar_blocks):
                         final_sub_text = rendered
                         sync_note = (
-                            f"DP-Synced to [{ref_label}] | Shift: {stats['offset_ms']:+d}ms | "
-                            f"FPS: {stats['scale']:.5f} | Locked: {stats['matched_ratio']:.0f}%"
+                            f"Synced via [{ref_label}] | Lines: {len(synced_blocks)}/{len(ar_blocks)} (0 Dropped) | "
+                            f"Shift: {stats['offset_ms']:+d}ms | FPS: {stats['scale']:.5f} | "
+                            f"Frame-Locked: {stats['matched_ratio']:.0f}%"
                         )
 
         cat_url = await self.upload_text_to_catbox(final_sub_text, f"{safe_stem}.ar{ext}")
@@ -1072,7 +1139,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <body>
 <div class="container">
   <h1>Direct VLC Stream &amp; Catbox.moe Arabic Subtitle Sync</h1>
-  <div class="subhead">Zero local video download. Resolves TorBox HTTP stream + extracts/syncs Arabic SRT to Catbox.moe.</div>
+  <div class="subhead">Zero local video download. Multi-layer Arabic subtitle extraction, zero-drop DP sync &amp; Catbox.moe upload.</div>
 
   <div class="card">
     <div class="row">
@@ -1239,7 +1306,7 @@ function renderStreams() {
 }
 
 async function resolveAndSync(streamObj) {
-  document.getElementById('streamsStatus').textContent = 'Resolving stream link, syncing Arabic subtitle & uploading to catbox.moe...';
+  document.getElementById('streamsStatus').textContent = 'Resolving stream link, aligning full Arabic subtitle & uploading to catbox.moe...';
   document.getElementById('resultCard').classList.add('hidden');
 
   const payload = {
