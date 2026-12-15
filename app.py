@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Velo — Ultra-Light Media Resolver, Smart Subtitle Sync & Direct VLC Muxer
+Velo — Ultra-Light Media Resolver, Smart Subtitle Sync & Matroska VLC Muxer
 """
 
 import asyncio
@@ -14,6 +14,7 @@ import zipfile
 import subprocess
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
+from urllib.parse import quote
 
 import aiohttp
 from aiohttp import web
@@ -536,10 +537,6 @@ class SmartSubtitleEngine:
 
     @classmethod
     def sync_against_english_reference(cls, ar_text: str, en_ref_text: str) -> Tuple[str, str]:
-        """
-        Aligns any Arabic subtitle (even from a different release) to the exact
-        timestamps of a 100% matching English reference subtitle.
-        """
         ar_blocks = cls.parse_srt_ms(ar_text)
         en_blocks = cls.parse_srt_ms(en_ref_text)
         if len(ar_blocks) < 5 or len(en_blocks) < 5:
@@ -552,7 +549,6 @@ class SmartSubtitleEngine:
         valid_ar = [b for b in ar_blocks if not any(k in b[2].lower() for k in spam)] or ar_blocks
         valid_en = [b for b in en_blocks if not any(k in b[2].lower() for k in spam)] or en_blocks
 
-        # تجاهل أول سطرين وآخر سطرين لتفادي شارات البداية والنهاية المضافة
         ar_start = valid_ar[min(2, len(valid_ar) - 1)][0]
         ar_end = valid_ar[max(0, len(valid_ar) - 3)][0]
         en_start = valid_en[min(2, len(valid_en) - 1)][0]
@@ -572,7 +568,6 @@ class SmartSubtitleEngine:
 
     @staticmethod
     def score_match(sub_release: str, release_group: str, video_filename: str, provider: str = "") -> Tuple[int, bool]:
-        """Returns (score, is_exact_release_match)."""
         sc = 10 if provider == "Subsource" else 6
         rel_up = (sub_release or "").upper()
         vid_up = (video_filename or "").upper()
@@ -710,13 +705,6 @@ class SmartSubtitleEngine:
         season: Optional[int] = None,
         episode: Optional[int] = None
     ) -> Tuple[Optional[str], str, bool]:
-        """
-        Returns (sub_id, status_message, is_embedded_in_video).
-        1. If video already has embedded Arabic track -> extract & use directly.
-        2. Else search Subdl & Subsource for exact Arabic release.
-        3. If no exact Arabic release -> pick closest Arabic subtitle + fetch 100% matching
-           English subtitle (embedded ENG or exact Subdl EN) and sync Arabic timestamps to it.
-        """
         text_codecs = ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")
 
         # 1) فحص الترجمة العربية المدمجة داخل الفيديو
@@ -742,7 +730,6 @@ class SmartSubtitleEngine:
         if not imdb_id:
             return None, "No IMDb ID for subtitle search", False
 
-        # 3) البحث في Subdl و Subsource عن الترجمة العربية + الإنجليزية المرجعية
         ar_subdl, ar_subsrc, en_subdl = await asyncio.gather(
             self.search_subdl(imdb_id, "ar", season, episode),
             self.search_subsource(imdb_id, title, "ar", season, episode),
@@ -773,16 +760,14 @@ class SmartSubtitleEngine:
         if not best_ar_text or not best_ar_meta:
             return None, "Could not download Arabic subtitle", False
 
-        # إذا وجدنا نسخة عربية مطابقة 100% لإصدار الفيديو
         if is_exact_ar:
             sid = self._save_sub(best_ar_text, "ar_exact")
             return sid, f"Exact Match [{best_ar_meta['provider']}]: {best_ar_meta['release'][:40]}", False
 
-        # 4) لم نجد نسخة عربية طبق الأصل -> نحمل أقرب نسخة عربية + نسخة أجنبية مطابقة 100% ونطابق التوقيت
+        # 3) المزامنة الذكية مع النسخة الإنجليزية المطابقة 100%
         en_ref_text = None
         ref_label = ""
 
-        # الأولوية للمسار الإنجليزي المدمج داخل الفيديو نفسه (توقيته مطابق 100% للصورة)
         emb_en = [
             tr for tr in tracks_info
             if tr.get("codec") in text_codecs
@@ -794,7 +779,6 @@ class SmartSubtitleEngine:
             if en_ref_text:
                 ref_label = f"Embedded {emb_en[0]['lang'].upper()}"
 
-        # إذا لم يوجد مسار أجنبي مدمج، نحمل النسخة الأجنبية المطابقة من Subdl
         if not en_ref_text and en_subdl:
             en_subdl.sort(key=lambda s: self.score_match(s.get("release", ""), release_group, video_filename, "Subdl")[0], reverse=True)
             for en_cand in en_subdl[:3]:
@@ -814,7 +798,7 @@ class SmartSubtitleEngine:
 
 
 # ==========================================
-# 7. Fast REST API & Live VLC Muxing Stream
+# 7. Fast REST API & Matroska VLC Muxer
 # ==========================================
 routes = web.RouteTableDef()
 
@@ -890,7 +874,7 @@ async def api_download_srt(request: web.Request):
             srt_text = p.read_text(encoding="utf-8", errors="replace")
 
     if not srt_text:
-        return web.Response(text="Subtitle expired. Please resolve again.", status=404)
+        return web.Response(text="Subtitle expired. Please click Prepare again.", status=404)
 
     return web.Response(
         text=srt_text,
@@ -905,9 +889,9 @@ async def api_download_srt(request: web.Request):
 @routes.get("/api/vlc_stream")
 async def api_vlc_stream(request: web.Request):
     """
-    Soft-muxes the synced Arabic .srt directly into the live video stream
-    using ffmpeg (-c:v copy -c:a copy -c:s mov_text) so VLC plays both video
-    and Arabic subtitles immediately with one click and zero downloads.
+    Soft-muxes video + audio + synced Arabic SRT into a live Matroska (MKV)
+    stream with zero re-encoding (-c copy) so VLC opens the https:// URL
+    directly and displays Arabic subtitles immediately.
     """
     video_url = request.query.get("url", "").strip()
     sub_id = re.sub(r"[^A-Za-z0-9_.-]", "", request.query.get("sub_id", "").strip())
@@ -933,12 +917,11 @@ async def api_vlc_stream(request: web.Request):
         "-map", "1:0",
         "-c:v", "copy",
         "-c:a", "copy",
-        "-c:s", "mov_text",
+        "-c:s", "srt",
         "-metadata:s:s:0", "language=ara",
         "-metadata:s:s:0", "title=Arabic (Velo Synced)",
         "-disposition:s:0", "default",
-        "-movflags", "frag_keyframe+empty_moov+default_base_moof",
-        "-f", "mp4",
+        "-f", "matroska",
         "pipe:1"
     ]
 
@@ -948,7 +931,11 @@ async def api_vlc_stream(request: web.Request):
 
     resp = web.StreamResponse(
         status=200,
-        headers={"Content-Type": "video/mp4", "Cache-Control": "no-cache"}
+        headers={
+            "Content-Type": "video/x-matroska",
+            "Cache-Control": "no-cache",
+            "Access-Control-Allow-Origin": "*"
+        }
     )
     await resp.prepare(request)
 
@@ -984,7 +971,7 @@ async def api_prepare(request: web.Request):
 
     resolver: TorBoxResolver = request.app["resolver"]
     sub_engine: SmartSubtitleEngine = request.app["sub_engine"]
-    base_origin = f"{request.scheme}://{request.host}"
+    base_origin = f"https://{request.host}" if "onrender.com" in request.host else f"{request.scheme}://{request.host}"
 
     res = await resolver.resolve_stream(
         stream,
@@ -1009,21 +996,18 @@ async def api_prepare(request: web.Request):
         episode=int(episode) if episode else None
     )
 
-    # إذا كانت الترجمة مدمجة أصلاً في الفيديو نمرر الرابط المباشر لـ VLC، وإلا نمرر رابط الدمج اللحظي
     if is_embedded or not sub_id:
-        vlc_stream_url = direct_url
+        vlc_https_url = direct_url
     else:
-        from urllib.parse import quote
-        vlc_stream_url = f"{base_origin}/api/vlc_stream?url={quote(direct_url, safe='')}&sub_id={sub_id}"
+        vlc_https_url = f"{base_origin}/api/vlc_stream?url={quote(direct_url, safe='')}&sub_id={sub_id}"
 
-    vlc_protocol_url = "vlc://" + re.sub(r"^https?://", "", vlc_stream_url, flags=re.I)
     srt_download_url = f"{base_origin}/api/sub/{sub_id}.srt" if sub_id else None
 
     return web.json_response({
         "ok": True,
         "filename": fname,
         "direct_url": direct_url,
-        "vlc_url": vlc_protocol_url,
+        "vlc_https_url": vlc_https_url,
         "srt_url": srt_download_url,
         "sub_status": sub_status,
         "is_embedded": is_embedded
@@ -1034,7 +1018,7 @@ async def api_prepare(request: web.Request):
 # 8. App Lifecycle
 # ==========================================
 async def on_startup(app: web.Application):
-    app["session"] = aiohttp.ClientSession(headers={"User-Agent": "Stremio/4.4.168 (VeloLite/3.0)"})
+    app["session"] = aiohttp.ClientSession(headers={"User-Agent": "Stremio/4.4.168 (VeloLite/3.1)"})
     app["catalog"] = CatalogEngine(app["session"])
     app["fetcher"] = StreamFetcher()
     app["resolver"] = TorBoxResolver(app["session"])
